@@ -20,6 +20,7 @@ import { api, type DeviceDetail, type RemoteMode } from '../api';
 import { formatBytes, formatDateTime, formatRelative } from '../lib/format';
 import { DeviceClassIcon, deviceClassLabel, ErrorBox, Modal, Spinner, StateBadge, StatusBadge } from '../components/ui';
 import { DeviceMonitoringTab } from './DeviceMonitoringTab';
+import { MeshUrlProblem, meshUrlProblem } from '../components/MeshUrlProblem';
 import { DevicePatchesTab } from './DevicePatchesTab';
 
 const TABS: { key: string; label: string; icon: React.ComponentType<{ className?: string }>; remote?: RemoteMode }[] = [
@@ -152,6 +153,8 @@ function RemoteFrame({ deviceId, mode, online }: { deviceId: string; mode: Remot
   if (remote.error || !remote.data) return <div className="p-6"><ErrorBox error={remote.error} /></div>;
 
   const origin = new URL(remote.data.url).origin;
+  const problem = meshUrlProblem(remote.data.url);
+  if (problem) return <div className="p-6"><MeshUrlProblem problem={problem} url={origin} /></div>;
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-500">

@@ -137,6 +137,8 @@ export interface Installer {
   inviteUrl: string;
   downloads: { os: string; url: string }[];
   linuxCommand: string;
+  /** Adresse, unter der der Browser MeshCentral erreicht (MESH_PUBLIC_URL) */
+  directBase: string;
 }
 
 export type RemoteMode = 'desktop' | 'terminal' | 'files' | 'events';

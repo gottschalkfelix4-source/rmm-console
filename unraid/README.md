@@ -122,6 +122,27 @@ Zertifikat (z. B. Nginx Proxy Manager); dann die URLs entsprechend anpassen und 
 **Zeitzone:** Wartungsfenster des Patch-Managements gelten in der Zeitzone des Containers. Unraid übergibt
 seine Zeitzone automatisch (`TZ`).
 
+## Zugriff über einen Reverse-Proxy (eigene Domain)
+
+Konsole und MeshCentral brauchen **zwei getrennte Adressen**. Die eingebetteten Remote-Fenster, der Linux-Befehl
+und der Einladungslink rufen MeshCentral direkt im Browser auf – unter der Domain der Konsole antwortet aber die
+Konsole selbst (sie zeigt dann einen Hinweis statt des Remote-Fensters).
+
+Beispiel mit Nginx Proxy Manager:
+
+| Domain | Weiterleitung an | Hinweise |
+|---|---|---|
+| `rmm.example.com` | `http://192.168.1.10:4100` | Konsole |
+| `mesh.example.com` | `https://192.168.1.10:4430` | MeshCentral, **WebSockets aktivieren** |
+
+Im Template unter „Erweitert“ dann eintragen:
+
+- **Konsolen-URL** (`WEB_ORIGIN`): `https://rmm.example.com`
+- **MeshCentral-URL (Browser)** (`MESH_PUBLIC_URL`): `https://mesh.example.com`
+
+Ohne eigene MeshCentral-Domain bleibt das Feld leer; dann gilt `https://<Server-Adresse>:4430`, was nur im LAN
+erreichbar ist. Agenten verbinden sich unabhängig davon über die Server-Adresse (`SERVER_NAME`).
+
 ## Aktualisieren
 
 Beide Images (`rmm-console` und `rmm-console-aio`) werden bei jedem Push auf `master` neu gebaut. In Unraid unter **Docker** auf „Nach Updates suchen“
