@@ -41,9 +41,6 @@ async function main() {
   const patches = new PatchEngine(mesh, { log: (l, m) => log(l, m) });
   const app = await buildApp(mesh, monitoring, patches);
   log = (level, msg) => app.log[level](msg);
-  if (new URL(env.MESH_PUBLIC_URL).origin === new URL(env.WEB_ORIGIN).origin) {
-    log('warn', `MESH_PUBLIC_URL (${env.MESH_PUBLIC_URL}) ist die Adresse der Konsole. Remote-Fenster und Installer brauchen eine Adresse, die direkt zu MeshCentral führt.`);
-  }
   mesh.start();
   await monitoring.start();
   await patches.start();

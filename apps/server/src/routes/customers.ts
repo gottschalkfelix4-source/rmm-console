@@ -131,8 +131,10 @@ export const customerRoutes: FastifyPluginAsync = async (app) => {
   /** Agent-Installation für einen Standort: Einladungslink + direkte Downloads. */
   app.get<{ Params: { id: string } }>('/sites/:id/installer', async (req) => {
     const site = await siteWithGroup(req.params.id);
-    const inviteUrl = await mesh.createInviteLink(site.meshId, 0);
+    // Linux-Befehl und Einladungslink werden auf dem Zielgerät bzw. vom Endkunden geöffnet: öffentliche Adresse
     const base = env.MESH_PUBLIC_URL.replace(/\/$/, '');
+    const invite = new URL(await mesh.createInviteLink(site.meshId, 0));
+    const inviteUrl = base + invite.pathname + invite.search;
     const mid = encodeURIComponent(shortId(site.meshId));
     return {
       inviteUrl,

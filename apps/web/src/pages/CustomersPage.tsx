@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Check, Copy, Download, Link2, MapPin, Pencil, Plus, Trash2, Unplug } from 'lucide-react';
-import { MeshUrlProblem, meshUrlProblem } from '../components/MeshUrlProblem';
 import { api, type TreeCustomer } from '../api';
 import { useScope } from '../lib/scope';
 import { EmptyState, ErrorBox, Modal, PageHeader, Spinner } from '../components/ui';
@@ -315,9 +314,6 @@ export function InstallerDialog({ siteId, title, onClose }: { siteId: string; ti
       <ErrorBox error={installer.error} />
       {installer.data && (
         <div className="space-y-5">
-          {meshUrlProblem(installer.data.directBase) && (
-            <MeshUrlProblem problem={meshUrlProblem(installer.data.directBase)!} url={installer.data.directBase} compact />
-          )}
           <section>
             <h3 className="mb-2 font-semibold text-slate-700">Windows</h3>
             <div className="flex flex-wrap gap-2">

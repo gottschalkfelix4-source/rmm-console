@@ -25,8 +25,7 @@ Dann **Docker → Container hinzufügen → Vorlage → rmm-console-aio** und au
 
 Der erste Start dauert einige Minuten: MeshCentral erzeugt Zertifikate und lädt die Agenten herunter (ca. 100 MB).
 Danach über das Container-Symbol → **WebUI** anmelden, unter „Kunden & Standorte“ einen Standort anlegen und dort
-den Agenten-Installer herunterladen. Vorher `https://192.168.1.10:4430` einmal im Browser öffnen und das
-selbstsignierte Zertifikat bestätigen, sonst bleiben die eingebetteten Remote-Fenster leer.
+den Agenten-Installer herunterladen.
 
 Alle Daten liegen unter `/mnt/user/appdata/rmm-console-aio` (Datenbank, MeshCentral, `secrets.env` mit den
 erzeugten Schlüsseln). Diese Datei nicht löschen: Ohne sie passen Datenbank-Passwort und MeshCentral-Schlüssel nicht mehr.
@@ -111,37 +110,47 @@ Container **rmm-console** aus der Vorlage anlegen und ausfüllen:
 | MeshCentral-Schlüssel | derselbe Schlüssel wie in der `config.json` |
 | Selbstsigniertes Zertifikat akzeptieren | `true` |
 
+Remote-Fenster laufen über die Konsole und funktionieren damit auch hinter einem Reverse-Proxy. Sollen Agenten
+sich ebenfalls über die öffentliche Domain der Konsole verbinden, in der MeshCentral-`config.json` ergänzen
+(Beispiel für `https://rmm.example.com`):
+`"agentAliasDNS": "rmm.example.com"`, `"agentAliasPort": 443` und `"trustedProxy": ["<IP der Konsole>"]` unter
+`settings` sowie `"certUrl": "https://rmm.example.com/"` in der Domain `""`. Im Konsolen-Container dann
+`MESH_PUBLIC_URL` auf `https://rmm.example.com` setzen.
+
 Nach dem Start die Weboberfläche über das Container-Symbol → **WebUI** öffnen. Unter
 „Kunden & Standorte“ einen Standort anlegen und dort den Agenten-Installer herunterladen.
 
-**Zertifikat:** Solange MeshCentral ein selbstsigniertes Zertifikat nutzt, `https://192.168.1.10:4430`
-einmal im Browser öffnen und die Warnung bestätigen, sonst bleiben die eingebetteten Remote-Fenster leer.
-Für den Betrieb außerhalb des LANs gehören Konsole und MeshCentral hinter einen Reverse-Proxy mit gültigem
-Zertifikat (z. B. Nginx Proxy Manager); dann die URLs entsprechend anpassen und `MESH_TLS_INSECURE` auf `false` setzen.
+Für den Zugriff von außen siehe „Zugriff von überall (Reverse-Proxy)“ weiter unten.
 
 **Zeitzone:** Wartungsfenster des Patch-Managements gelten in der Zeitzone des Containers. Unraid übergibt
 seine Zeitzone automatisch (`TZ`).
 
-## Zugriff über einen Reverse-Proxy (eigene Domain)
+## Zugriff von überall (Reverse-Proxy)
 
-Konsole und MeshCentral brauchen **zwei getrennte Adressen**. Die eingebetteten Remote-Fenster, der Linux-Befehl
-und der Einladungslink rufen MeshCentral direkt im Browser auf – unter der Domain der Konsole antwortet aber die
-Konsole selbst (sie zeigt dann einen Hinweis statt des Remote-Fensters).
+Die Konsole leitet MeshCentral selbst weiter: Remote Desktop, Terminal, Dateien und Ereignisse laufen immer über
+die Adresse der Konsole – im LAN wie von unterwegs, ohne Zertifikatsbestätigung. Für Zugriff von außen genügt
+**eine** Domain, die dein Reverse-Proxy an die Konsole weiterleitet.
 
 Beispiel mit Nginx Proxy Manager:
 
-| Domain | Weiterleitung an | Hinweise |
+| Domain | Weiterleitung an | Einstellungen |
 |---|---|---|
-| `rmm.example.com` | `http://192.168.1.10:4100` | Konsole |
-| `mesh.example.com` | `https://192.168.1.10:4430` | MeshCentral, **WebSockets aktivieren** |
+| `rmm.example.com` | `http://192.168.1.10:4100` | **Websockets Support** aktivieren, SSL-Zertifikat (z. B. Let's Encrypt) |
 
-Im Template unter „Erweitert“ dann eintragen:
+Im Template **Öffentliche Adresse** auf `https://rmm.example.com` setzen. Damit:
 
-- **Konsolen-URL** (`WEB_ORIGIN`): `https://rmm.example.com`
-- **MeshCentral-URL (Browser)** (`MESH_PUBLIC_URL`): `https://mesh.example.com`
+- verbinden sich Agenten über `wss://rmm.example.com/agent.ashx` – Geräte bei Kunden brauchen nur Internetzugang
+  (Port 443 ausgehend), keine Portfreigabe für 4430,
+- zeigen Linux-Befehl und Einladungslink auf diese Adresse,
+- lädt MeshCentral das Zertifikat des Reverse-Proxys (für die Anmeldung der Agenten) und erneuert es bei Bedarf
+  selbst, z. B. nach einer Let's-Encrypt-Verlängerung.
 
-Ohne eigene MeshCentral-Domain bleibt das Feld leer; dann gilt `https://<Server-Adresse>:4430`, was nur im LAN
-erreichbar ist. Agenten verbinden sich unabhängig davon über die Server-Adresse (`SERVER_NAME`).
+Hinweise:
+
+- Agenten, die vor dem Setzen der öffentlichen Adresse installiert wurden, verbinden sich weiter direkt mit Port 4430
+  und müssen einmal neu installiert werden.
+- Geräte im eigenen LAN erreichen die öffentliche Domain nur, wenn der Router Anfragen an die eigene öffentliche
+  IP zurück ins LAN leitet (NAT-Loopback) oder ein lokaler DNS-Eintrag auf den Reverse-Proxy zeigt.
 
 ## Aktualisieren
 

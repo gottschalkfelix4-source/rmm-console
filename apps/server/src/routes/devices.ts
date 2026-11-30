@@ -76,12 +76,14 @@ export const deviceRoutes: FastifyPluginAsync = async (app) => {
     const token = createMeshLoginToken(`user//${env.MESH_USER.toLowerCase()}`, env.MESH_LOGIN_KEY);
     const params = new URLSearchParams({
       login: token,
-      gotonode: shortId(node._id),
+      // "node" wertet MeshCentral serverseitig aus; "gotonode" geht verloren, weil die Seite die URL vorher bereinigt
+      node: shortId(node._id),
       viewmode: String(REMOTE_VIEWS[mode]),
       hide: '31', // Kopfzeile, Tabs, Fußzeile, Titel und Gerätename ausblenden
     });
     req.log.info({ device: node.name, mode, user: req.user.email }, 'Remote-Sitzung angefordert');
-    return { url: `${env.MESH_PUBLIC_URL.replace(/\/$/, '')}/?${params}` };
+    // Relativ: läuft über die MeshCentral-Weiterleitung der Konsole, egal unter welcher Adresse sie erreichbar ist
+    return { url: `/mesh/?${params}` };
   });
 
   app.post<{ Params: { id: string } }>('/devices/:id/power', async (req) => {

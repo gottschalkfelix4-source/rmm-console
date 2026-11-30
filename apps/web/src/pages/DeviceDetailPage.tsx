@@ -20,7 +20,6 @@ import { api, type DeviceDetail, type RemoteMode } from '../api';
 import { formatBytes, formatDateTime, formatRelative } from '../lib/format';
 import { DeviceClassIcon, deviceClassLabel, ErrorBox, Modal, Spinner, StateBadge, StatusBadge } from '../components/ui';
 import { DeviceMonitoringTab } from './DeviceMonitoringTab';
-import { MeshUrlProblem, meshUrlProblem } from '../components/MeshUrlProblem';
 import { DevicePatchesTab } from './DevicePatchesTab';
 
 const TABS: { key: string; label: string; icon: React.ComponentType<{ className?: string }>; remote?: RemoteMode }[] = [
@@ -152,19 +151,10 @@ function RemoteFrame({ deviceId, mode, online }: { deviceId: string; mode: Remot
   }
   if (remote.error || !remote.data) return <div className="p-6"><ErrorBox error={remote.error} /></div>;
 
-  const origin = new URL(remote.data.url).origin;
-  const problem = meshUrlProblem(remote.data.url);
-  if (problem) return <div className="p-6"><MeshUrlProblem problem={problem} url={origin} /></div>;
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-500">
-        <span>
-          Bleibt der Bereich leer, öffne einmal{' '}
-          <a href={origin} target="_blank" rel="noreferrer" className="text-brand-600 hover:underline">
-            {origin}
-          </a>{' '}
-          und akzeptiere das Zertifikat der Remote-Engine.
-        </span>
+        <span>Sitzung über MeshCentral · Anmeldung gilt 60 Minuten</span>
         <a href={remote.data.url} target="_blank" rel="noreferrer" className="btn btn-sm ml-auto">
           <ExternalLink className="size-3" /> In neuem Fenster
         </a>

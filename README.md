@@ -33,7 +33,11 @@ Browser ──► Web-UI (React, :5180) ──/api──► Backend (Fastify, :4
   `rmm-service`) und spiegelt Gruppen und Geräte im Speicher. Statusänderungen gehen per SSE an die UI.
 - **Remote-Zugriff.** Für Desktop, Terminal, Dateien und Ereignisse erzeugt das Backend ein Login-Token
   (AES-256-GCM mit dem gemeinsamen `LoginCookieEncryptionKey`) und bettet die passende MeshCentral-Ansicht
-  ohne deren Navigation ein (`gotonode`, `viewmode`, `hide`). Das Token gilt 60 Minuten.
+  ohne deren Navigation ein (`node`, `viewmode`, `hide`). Das Token gilt 60 Minuten.
+- **Weiterleitung.** Die Konsole leitet MeshCentral selbst weiter (HTTP und WebSocket, `apps/server/src/mesh/proxy.ts`):
+  `/mesh/…` für die eingebetteten Ansichten, dazu MeshCentrals eigene Pfade wie `*.ashx`, `meshagents`, `agentinvite`.
+  Remote-Fenster laufen dadurch immer unter der Adresse der Konsole – im LAN wie hinter einem Reverse-Proxy.
+  Die Konsole prüft die Herkunft (Origin) selbst und gibt die echte Client-Adresse per `X-Forwarded-For` weiter.
 
 ### Monitoring & Alarme
 
@@ -106,9 +110,8 @@ Danach <http://localhost:5180> öffnen. Die Zugangsdaten stehen in `.env` (`ADMI
 `npm run setup` nimmt als Servernamen automatisch die LAN-IP dieses Rechners, damit Agenten auf anderen Geräten
 im Netz den Server finden. Ein anderer Name oder Port: `node scripts/setup.mjs <hostname> <port>` (nur bevor `.env` existiert).
 
-**Zertifikat:** MeshCentral nutzt in der Entwicklung ein selbstsigniertes Zertifikat. Öffne die MeshCentral-URL
-(`MESH_PUBLIC_URL`) einmal im Browser und akzeptiere es, sonst bleiben die eingebetteten Remote-Fenster leer.
-Im Betrieb gehört MeshCentral hinter einen Reverse-Proxy mit gültigem Zertifikat.
+**Zertifikat:** MeshCentral nutzt in der Entwicklung ein selbstsigniertes Zertifikat. Die eingebetteten
+Remote-Fenster laufen über die Weiterleitung der Konsole und sind davon nicht betroffen.
 
 ### Testgerät
 

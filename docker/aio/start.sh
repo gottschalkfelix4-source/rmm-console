@@ -86,8 +86,28 @@ fi
 # Servername, Port und gemeinsamen Schlüssel bei jedem Start aus den Einstellungen übernehmen
 tmp=$(mktemp)
 jq --arg cert "$SERVER_NAME" --argjson port "$MESH_PORT" --arg key "$MESH_LOGIN_KEY" \
-  '.settings.cert = $cert | .settings.port = $port | .settings.aliasPort = $port | .settings.LoginCookieEncryptionKey = $key' \
+  '.settings.cert = $cert | .settings.port = $port | .settings.aliasPort = $port | .settings.LoginCookieEncryptionKey = $key | .settings.trustedProxy = ["127.0.0.1"]' \
   "$MESH_CONFIG" > "$tmp" && mv "$tmp" "$MESH_CONFIG"
+
+# Öffentliche Adresse (z. B. https://rmm.example.com hinter einem Reverse-Proxy): Agenten und Installer verbinden
+# sich darüber; die Konsole leitet MeshCentral weiter. MeshCentral braucht dafür das Zertifikat des Proxys (certUrl).
+PUBLIC_URL="${PUBLIC_URL:-}"
+PUBLIC_URL="${PUBLIC_URL%/}"
+tmp=$(mktemp)
+if [[ -n "$PUBLIC_URL" ]]; then
+  if [[ ! "$PUBLIC_URL" =~ ^https://([^/:]+)(:([0-9]+))?$ ]]; then
+    log "FEHLER: PUBLIC_URL muss die Form https://name[:port] haben (ohne Pfad), ist aber '$PUBLIC_URL'"
+    exit 1
+  fi
+  PUBLIC_HOST="${BASH_REMATCH[1]}"
+  PUBLIC_PORT="${BASH_REMATCH[3]:-443}"
+  jq --arg host "$PUBLIC_HOST" --argjson port "$PUBLIC_PORT" --arg url "$PUBLIC_URL/" \
+    '.settings.agentAliasDNS = $host | .settings.agentAliasPort = $port | .domains[""].certUrl = $url' \
+    "$MESH_CONFIG" > "$tmp" && mv "$tmp" "$MESH_CONFIG"
+  log "Öffentliche Adresse: $PUBLIC_URL (Agenten verbinden sich über wss://$PUBLIC_HOST:$PUBLIC_PORT/agent.ashx)"
+else
+  jq 'del(.settings.agentAliasDNS, .settings.agentAliasPort, .domains[""].certUrl)' "$MESH_CONFIG" > "$tmp" && mv "$tmp" "$MESH_CONFIG"
+fi
 
 # Service-Konto für die Konsole (MeshCentral darf dabei noch nicht laufen). Die Markierung liegt neben der
 # MeshCentral-Datenbank: Fehlt die Datenbank, wird das Konto neu angelegt.
@@ -120,8 +140,8 @@ log "MeshCentral startet auf Port $MESH_PORT (https://$SERVER_NAME:$MESH_PORT)"
   export API_HOST=0.0.0.0 API_PORT="$WEB_PORT" \
     DATABASE_URL="postgres://rmm:$PG_PASSWORD@127.0.0.1:5432/rmm" \
     MESH_URL="https://127.0.0.1:$MESH_PORT" MESH_TLS_INSECURE=true \
-    MESH_PUBLIC_URL="${MESH_PUBLIC_URL:-https://$SERVER_NAME:$MESH_PORT}" \
-    WEB_ORIGIN="${WEB_ORIGIN:-http://$SERVER_NAME:$WEB_PORT}" \
+    MESH_PUBLIC_URL="${MESH_PUBLIC_URL:-${PUBLIC_URL:-https://$SERVER_NAME:$MESH_PORT}}" \
+    WEB_ORIGIN="${WEB_ORIGIN:-${PUBLIC_URL:-http://$SERVER_NAME:$WEB_PORT}}" \
     MESH_USER MESH_PASSWORD MESH_LOGIN_KEY JWT_SECRET ADMIN_EMAIL ADMIN_PASSWORD
   exec su-exec rmm node apps/server/dist/index.js
 ) &
