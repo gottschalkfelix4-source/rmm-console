@@ -1,3 +1,4 @@
+import https from 'node:https';
 import type { FastifyPluginAsync } from 'fastify';
 import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -120,12 +121,41 @@ export const customerRoutes: FastifyPluginAsync = async (app) => {
     const mid = encodeURIComponent(shortId(site.meshId));
     return {
       inviteUrl,
-      downloads: [
-        { os: 'Windows (64 Bit)', url: `${base}/meshagents?id=4&meshid=${mid}&installflags=0` },
-        { os: 'Windows (32 Bit)', url: `${base}/meshagents?id=3&meshid=${mid}&installflags=0` },
-        { os: 'Windows ARM64', url: `${base}/meshagents?id=43&meshid=${mid}&installflags=0` },
-      ],
+      // Downloads laufen über die Konsole selbst (gleiche Adresse, kein Zertifikatsdialog, kein Sprung zu MeshCentral)
+      downloads: WINDOWS_AGENTS.map(([id, os]) => ({ os, url: `/api/sites/${site.id}/agent/${id}` })),
+      directBase: base,
       linuxCommand: `wget -q "${base}/meshagents?script=1" -O ./meshinstall.sh --no-check-certificate && chmod 755 ./meshinstall.sh && sudo -E ./meshinstall.sh ${base} '${shortId(site.meshId)}'`,
     };
   });
+
+  /** Windows-Agent mit eingebetteter Standort-Konfiguration: von MeshCentral (intern) holen und durchreichen */
+  app.get<{ Params: { id: string; agent: string } }>('/sites/:id/agent/:agent', async (req, reply) => {
+    if (!WINDOWS_AGENTS.some(([id]) => id === req.params.agent)) return reply.code(404).send({ error: 'Unbekannter Agent-Typ' });
+    const [site] = await db.select().from(schema.sites).where(eq(schema.sites.id, req.params.id));
+    if (!site) return reply.code(404).send({ error: 'Standort nicht gefunden' });
+    const url = `${env.MESH_URL.replace(/\/$/, '')}/meshagents?id=${req.params.agent}&meshid=${encodeURIComponent(shortId(site.meshId))}&installflags=0`;
+
+    const upstream = await new Promise<import('node:http').IncomingMessage>((resolve, reject) => {
+      https.get(url, { rejectUnauthorized: !env.MESH_TLS_INSECURE, timeout: 60_000 }, resolve).on('error', reject).on('timeout', function (this: any) {
+        this.destroy(new Error('Zeitüberschreitung beim Abruf des Agenten'));
+      });
+    }).catch((err: Error) => {
+      throw Object.assign(new Error(`MeshCentral nicht erreichbar: ${err.message}`), { statusCode: 502 });
+    });
+    if (upstream.statusCode !== 200) {
+      upstream.resume();
+      return reply.code(502).send({ error: `MeshCentral lieferte keinen Agenten (HTTP ${upstream.statusCode})` });
+    }
+    reply.header('Content-Type', upstream.headers['content-type'] ?? 'application/octet-stream');
+    if (upstream.headers['content-length']) reply.header('Content-Length', upstream.headers['content-length']);
+    reply.header('Content-Disposition', upstream.headers['content-disposition'] ?? 'attachment; filename="meshagent.exe"');
+    reply.header('Cache-Control', 'no-store');
+    return reply.send(upstream);
+  });
 };
+
+const WINDOWS_AGENTS: [string, string][] = [
+  ['4', 'Windows (64 Bit)'],
+  ['3', 'Windows (32 Bit)'],
+  ['43', 'Windows ARM64'],
+];

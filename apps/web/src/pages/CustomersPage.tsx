@@ -318,7 +318,7 @@ export function InstallerDialog({ siteId, title, onClose }: { siteId: string; ti
             <h3 className="mb-2 font-semibold text-slate-700">Windows</h3>
             <div className="flex flex-wrap gap-2">
               {installer.data.downloads.map((d) => (
-                <a key={d.url} href={d.url} className="btn" target="_blank" rel="noreferrer">
+                <a key={d.url} href={d.url} className="btn" download>
                   <Download className="size-3.5" /> {d.os}
                 </a>
               ))}
