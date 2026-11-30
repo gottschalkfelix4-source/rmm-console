@@ -15,6 +15,13 @@
       "when": 1796033464055,
       "tag": "0001_acoustic_devos",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796043330859,
+      "tag": "0002_patches",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import {
+  bigint,
   bigserial,
   boolean,
   index,
@@ -147,3 +148,113 @@ export const notificationChannels = pgTable('notification_channels', {
   enabled: boolean('enabled').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ---- Patch-Management --------------------------------------------------------
+
+/** Einheitliche Patch-Kategorien (Windows-Update-Klassifizierungen bzw. Linux-Paketquellen) */
+export const PATCH_CATEGORIES = ['security', 'critical', 'definition', 'rollup', 'feature', 'driver', 'update', 'upgrade', 'other'] as const;
+export type PatchCategory = (typeof PATCH_CATEGORIES)[number];
+export const PATCH_MANAGERS = ['windows', 'apt', 'dnf', 'unsupported'] as const;
+export type PatchManager = (typeof PATCH_MANAGERS)[number];
+
+/**
+ * Patch-Richtlinie für die Service-Organisation, einen Kunden oder einen Standort.
+ * Für ein Gerät gilt die spezifischste aktive Richtlinie (Standort vor Kunde vor Service-Organisation).
+ */
+export const patchPolicies = pgTable('patch_policies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'cascade' }),
+  siteId: uuid('site_id').references(() => sites.id, { onDelete: 'cascade' }),
+  /** Kategorien, die ohne manuelle Freigabe als genehmigt gelten */
+  autoApprove: jsonb('auto_approve').$type<PatchCategory[]>().notNull().default([]),
+  scanIntervalHours: integer('scan_interval_hours').notNull().default(12),
+  /** Wochentage des Wartungsfensters (0 = Sonntag … 6 = Samstag); leer = keine automatische Installation */
+  installDays: jsonb('install_days').$type<number[]>().notNull().default([]),
+  /** Beginn des Wartungsfensters, "HH:MM" in Serverzeit */
+  installTime: text('install_time').notNull().default('03:00'),
+  windowHours: integer('window_hours').notNull().default(3),
+  rebootMode: text('reboot_mode', { enum: ['never', 'if-required'] }).notNull().default('if-required'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Manuelle Freigabe oder Ablehnung eines Patches (gilt für alle Geräte). */
+export const patchApprovals = pgTable('patch_approvals', {
+  patchKey: text('patch_key').primaryKey(),
+  state: text('state', { enum: ['approved', 'declined'] }).notNull(),
+  title: text('title').notNull(),
+  decidedBy: text('decided_by'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Patches je Gerät: fehlend oder (seit dem letzten Scan nicht mehr fehlend) installiert. */
+export const devicePatches = pgTable(
+  'device_patches',
+  {
+    nodeId: text('node_id').notNull(),
+    patchKey: text('patch_key').notNull(),
+    /** ID für die Installation: UpdateID (Windows) bzw. Paketname (Linux) */
+    packageId: text('package_id').notNull(),
+    title: text('title').notNull(),
+    kb: text('kb'),
+    category: text('category', { enum: PATCH_CATEGORIES }).notNull(),
+    severity: text('severity'),
+    version: text('version'),
+    fromVersion: text('from_version'),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+    status: text('status', { enum: ['missing', 'installed'] }).notNull().default('missing'),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    installedAt: timestamp('installed_at', { withTimezone: true }),
+    /** Fehler beim letzten Installationsversuch */
+    lastError: text('last_error'),
+  },
+  (t) => [primaryKey({ columns: [t.nodeId, t.patchKey] }), index('device_patches_key_idx').on(t.patchKey)],
+);
+
+/** Patch-Zustand je Gerät (Ergebnis des letzten Scans). */
+export const patchDeviceState = pgTable('patch_device_state', {
+  nodeId: text('node_id').primaryKey(),
+  manager: text('manager', { enum: PATCH_MANAGERS }).notNull(),
+  lastScanAt: timestamp('last_scan_at', { withTimezone: true }),
+  lastScanError: text('last_scan_error'),
+  lastErrorAt: timestamp('last_error_at', { withTimezone: true }),
+  rebootRequired: boolean('reboot_required').notNull().default(false),
+  lastInstallAt: timestamp('last_install_at', { withTimezone: true }),
+  /** Wartungsfenster, in dem zuletzt automatisch installiert wurde */
+  lastWindowKey: text('last_window_key'),
+});
+
+export interface PatchJobItem {
+  key: string;
+  title: string;
+  result?: 'installed' | 'failed';
+  error?: string;
+}
+
+/** Patch-Aufträge (Scan oder Installation) mit Ergebnis. */
+export const patchJobs = pgTable(
+  'patch_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    nodeId: text('node_id').notNull(),
+    deviceName: text('device_name').notNull(),
+    kind: text('kind', { enum: ['scan', 'install'] }).notNull(),
+    trigger: text('trigger', { enum: ['manual', 'schedule'] }).notNull(),
+    status: text('status', { enum: ['queued', 'running', 'succeeded', 'partial', 'failed'] }).notNull().default('queued'),
+    /** Nur Installation: ausgewählte Patches (leer = alle genehmigten) */
+    items: jsonb('items').$type<PatchJobItem[]>().notNull().default([]),
+    onlyKeys: jsonb('only_keys').$type<string[] | null>(),
+    reboot: boolean('reboot').notNull().default(false),
+    rebootRequired: boolean('reboot_required').notNull().default(false),
+    rebooted: boolean('rebooted').notNull().default(false),
+    message: text('message'),
+    requestedBy: text('requested_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [index('patch_jobs_node_idx').on(t.nodeId), index('patch_jobs_created_idx').on(t.createdAt)],
+);

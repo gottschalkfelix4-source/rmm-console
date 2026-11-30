@@ -141,6 +141,132 @@ export interface Installer {
 
 export type RemoteMode = 'desktop' | 'terminal' | 'files' | 'events';
 
+// ---- Patch-Management ---------------------------------------------------------
+
+export type PatchCategory = 'security' | 'critical' | 'definition' | 'rollup' | 'feature' | 'driver' | 'update' | 'upgrade' | 'other';
+export type PatchManager = 'windows' | 'apt' | 'dnf' | 'unsupported';
+export type DevicePatchStatus = 'error' | 'install-pending' | 'reboot' | 'approval-pending' | 'not-scanned' | 'ok' | 'unsupported';
+export type ApprovalState = 'approved' | 'declined' | 'pending';
+export interface Approval {
+  state: ApprovalState;
+  source: 'manual' | 'policy' | null;
+}
+
+export interface PatchPolicy {
+  id: string;
+  name: string;
+  enabled: boolean;
+  customerId: string | null;
+  siteId: string | null;
+  autoApprove: PatchCategory[];
+  scanIntervalHours: number;
+  installDays: number[];
+  installTime: string;
+  windowHours: number;
+  rebootMode: 'never' | 'if-required';
+  nextWindow?: string | null;
+}
+export type PatchPolicyInput = Omit<PatchPolicy, 'id' | 'nextWindow'>;
+
+export interface PatchDeviceSummary {
+  id: string;
+  name: string;
+  os: string | null;
+  online: boolean;
+  customer: { id: string; name: string } | null;
+  site: { id: string; name: string } | null;
+  manager: PatchManager | null;
+  status: DevicePatchStatus;
+  missing: number;
+  approved: number;
+  pending: number;
+  declined: number;
+  security: number;
+  failed: number;
+  rebootRequired: boolean;
+  lastScanAt: string | null;
+  lastScanError: string | null;
+  lastInstallAt: string | null;
+  policy: { id: string; name: string } | null;
+  nextWindow: string | null;
+  activeJob: { id: string; kind: 'scan' | 'install'; status: PatchJobStatus } | null;
+}
+
+export interface CatalogPatch {
+  key: string;
+  title: string;
+  kb: string | null;
+  category: PatchCategory;
+  severity: string | null;
+  version: string | null;
+  manager: string;
+  releasedAt: string | null;
+  sizeBytes: number | null;
+  devices: number;
+  approvedDevices: number;
+  failedDevices: number;
+  lastInstalledAt: string | null;
+  manual: { state: 'approved' | 'declined'; by: string | null; at: string } | null;
+}
+
+export interface CatalogPatchDevice {
+  id: string;
+  name: string;
+  online: boolean;
+  customer: string | null;
+  site: string | null;
+  status: 'missing' | 'installed';
+  installedAt: string | null;
+  lastError: string | null;
+  approval: Approval;
+}
+
+export type PatchJobStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed';
+export interface PatchJob {
+  id: string;
+  deviceId: string;
+  deviceName: string;
+  kind: 'scan' | 'install';
+  trigger: 'manual' | 'schedule';
+  status: PatchJobStatus;
+  items: { key: string; title: string; result?: 'installed' | 'failed'; error?: string }[];
+  onlyKeys: string[] | null;
+  reboot: boolean;
+  rebootRequired: boolean;
+  rebooted: boolean;
+  message: string | null;
+  requestedBy: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface DevicePatch {
+  key: string;
+  title: string;
+  kb: string | null;
+  category: PatchCategory;
+  severity: string | null;
+  version: string | null;
+  fromVersion: string | null;
+  sizeBytes: number | null;
+  releasedAt: string | null;
+  status: 'missing' | 'installed';
+  firstSeenAt: string;
+  installedAt: string | null;
+  lastError: string | null;
+  approval: Approval;
+}
+
+export interface DevicePatches {
+  summary: PatchDeviceSummary;
+  policy: PatchPolicy | null;
+  patches: DevicePatch[];
+  jobs: PatchJob[];
+}
+
+export type ScopeParams = { customerId?: string; siteId?: string; scope?: 'unassigned' };
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -212,4 +338,24 @@ export const api = {
   updateChannel: (id: string, c: NotificationChannelInput) => request<NotificationChannel>('PUT', `/monitoring/channels/${id}`, c),
   deleteChannel: (id: string) => request('DELETE', `/monitoring/channels/${id}`),
   testChannel: (id: string) => request('POST', `/monitoring/channels/${id}/test`),
+  patchOverview: (q: ScopeParams) => request<{ devices: PatchDeviceSummary[] }>('GET', `/patches/overview?${qs(q)}`),
+  patchCatalog: (q: ScopeParams & { status: 'missing' | 'installed' }) => request<{ patches: CatalogPatch[] }>('GET', `/patches/catalog?${qs(q)}`),
+  patchCatalogDevices: (q: ScopeParams & { key: string }) => request<{ devices: CatalogPatchDevice[] }>('GET', `/patches/catalog/devices?${qs(q)}`),
+  setApproval: (keys: string[], state: 'approved' | 'declined' | null) => request('POST', '/patches/approvals', { keys, state }),
+  patchPolicies: () => request<{ policies: PatchPolicy[] }>('GET', '/patches/policies'),
+  createPatchPolicy: (p: PatchPolicyInput) => request<PatchPolicy>('POST', '/patches/policies', p),
+  updatePatchPolicy: (id: string, p: PatchPolicyInput) => request<PatchPolicy>('PUT', `/patches/policies/${id}`, p),
+  deletePatchPolicy: (id: string) => request('DELETE', `/patches/policies/${id}`),
+  patchJobs: (q: ScopeParams & { limit?: number }) => request<{ jobs: PatchJob[] }>('GET', `/patches/jobs?${qs(q)}`),
+  createPatchJobs: (body: { kind: 'scan' | 'install'; deviceIds: string[]; keys?: string[]; reboot?: boolean }) =>
+    request<{ jobs: PatchJob[]; skipped: { id: string; reason: string }[] }>('POST', '/patches/jobs', body),
+  installPatches: (body: ScopeParams & { keys: string[]; reboot: boolean }) =>
+    request<{ jobs: PatchJob[]; skipped: { id: string; reason: string }[] }>('POST', '/patches/install-patches', body),
+  devicePatches: (id: string) => request<DevicePatches>('GET', `/devices/${encodeURIComponent(id)}/patches`),
 };
+
+function qs(q: Record<string, string | number | undefined>) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v));
+  return p.toString();
+}

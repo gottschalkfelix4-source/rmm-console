@@ -46,6 +46,25 @@ Browser ──► Web-UI (React, :5180) ──/api──► Backend (Fastify, :4
   E-Mail. Für E-Mail `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` in `.env` setzen.
 - Intervalle: `MONITOR_INTERVAL_SEC` (60), `MONITOR_DISK_INTERVAL_MIN` (15), `MONITOR_RETENTION_DAYS` (7).
 
+### Patch-Management
+
+- **Scan** über den Agenten (`runcommands`): Windows über den Windows Update Agent (COM, `Microsoft.Update.Session`),
+  Linux mit `apt` (Debian/Ubuntu) oder `dnf` (RHEL/Fedora). Die Skripte werden Base64-kodiert übertragen und liefern ein
+  einfaches Zeilenformat (`PKG|…`, `RES|…`, `REBOOT|…`, `ERR|…`). macOS wird nicht unterstützt.
+  Ein Scan, bei dem Paketquellen nicht erreichbar sind, gilt als fehlgeschlagen und markiert nichts als installiert.
+- **Kategorien:** Windows-Klassifizierungen (Sicherheitsupdate, Kritisches Update, Definitionsupdate …); Linux-Pakete aus
+  `*-security`-Quellen (apt) bzw. mit Security-Advisory (dnf) zählen als Sicherheitsupdate, alle anderen als Update.
+- **Richtlinien** (Patch-Management → Richtlinien): Je Gerät gilt die spezifischste aktive Richtlinie (Standort vor Kunde vor
+  Service-Organisation). Sie legt fest, welche Kategorien automatisch genehmigt sind, wie oft gescannt wird, an welchen
+  Wochentagen und zu welcher Uhrzeit (Serverzeit) das Wartungsfenster liegt und ob danach bei Bedarf neu gestartet wird.
+  Die Standardrichtlinie sucht alle 12 Stunden und genehmigt Sicherheits-, kritische und Definitionsupdates, installiert aber
+  nicht automatisch, solange kein Wartungstag gewählt ist.
+- **Freigaben:** Manuelle Genehmigung oder Ablehnung je Patch (für alle Geräte) hat Vorrang vor der Richtlinie.
+  Unter Linux kann ein abgelehntes Paket trotzdem aktualisiert werden, wenn ein genehmigtes Paket es als Abhängigkeit verlangt.
+- **Aufträge:** Scans und Installationen laufen als Aufträge in einer Warteschlange (höchstens 8 gleichzeitig, einer je Gerät).
+  Offline-Geräte werden bis zu 24 Stunden später bedient. Nach jeder Installation wird erneut gescannt, um das Ergebnis zu bestätigen.
+  Jeder Auftrag erscheint im MeshCentral-Ereignisprotokoll des Geräts.
+
 ## Lokale Entwicklung
 
 Voraussetzungen: Node.js 22+, Docker Desktop.
@@ -82,6 +101,7 @@ Umgesetzt (MVP):
 - Arbeitsbereich-Auswahl (Service-Organisation / Kunde / Standort) für alle Ansichten
 - Dashboard, Geräteliste mit Filtern und Sortierung
 - Monitoring: Regeln mit Schwellwerten, Alarme mit Bestätigen/Verlauf, CPU/RAM-Diagramm, Laufwerke, Webhook-/E-Mail-Benachrichtigung
+- Patch-Management: Scan (Windows Update, apt, dnf), Richtlinien mit automatischer Genehmigung und Wartungsfenstern, Freigaben, Installation mit Neustart-Option, Auftragsverlauf
 - Geräte-Detailseite: Übersicht mit Hardware, Betriebssystem, Sicherheit, Laufwerken
 - Remote Desktop, Terminal, Dateien und Ereignisse eingebettet; Energieaktionen
 - Agent-Installation pro Standort (Windows-Downloads, Linux-Befehl, Einladungslink)
@@ -90,6 +110,6 @@ Geplant:
 - Weitere Prüfungen: Windows-Dienste, Ereignisprotokoll, Ping/Port, eigene Skript-Checks
 - Wartungsfenster (Alarme unterdrücken) und Eskalationsstufen
 - Skripte und geplante Aufgaben, Automatisierungs-Policies
-- Patch-Management
+- Patch-Management: Alarm bei fehlenden Sicherheitsupdates, Updates von Drittanbieter-Software, Berichte zur Patch-Konformität
 - Berichte
 - Rollen und Rechte je Kunde; eigene MeshCentral-Benutzer je Techniker (statt Service-Account für Remote-Sitzungen)

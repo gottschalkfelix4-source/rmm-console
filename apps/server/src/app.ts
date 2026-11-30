@@ -4,6 +4,8 @@ import jwt from '@fastify/jwt';
 import { env } from './env.js';
 import { MeshClient } from './mesh/client.js';
 import type { MonitoringEngine } from './monitoring/engine.js';
+import type { PatchEngine } from './patches/engine.js';
+import { patchRoutes } from './routes/patches.js';
 import { monitoringRoutes } from './routes/monitoring.js';
 import { authRoutes } from './routes/auth.js';
 import { customerRoutes } from './routes/customers.js';
@@ -28,19 +30,21 @@ declare module 'fastify' {
   interface FastifyInstance {
     mesh: MeshClient;
     monitoring: MonitoringEngine;
+    patches: PatchEngine;
     requireAuth: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }
 
 export const AUTH_COOKIE = 'rmm_token';
 
-export async function buildApp(mesh: MeshClient, monitoring: MonitoringEngine) {
+export async function buildApp(mesh: MeshClient, monitoring: MonitoringEngine, patches: PatchEngine) {
   const app = Fastify({
     logger: { level: 'info', transport: undefined },
   });
 
   app.decorate('mesh', mesh);
   app.decorate('monitoring', monitoring);
+  app.decorate('patches', patches);
   await app.register(cookie);
   await app.register(jwt, {
     secret: env.JWT_SECRET,
@@ -74,6 +78,7 @@ export async function buildApp(mesh: MeshClient, monitoring: MonitoringEngine) {
     await api.register(deviceRoutes);
     await api.register(eventRoutes);
     await api.register(monitoringRoutes);
+    await api.register(patchRoutes);
   }, { prefix: '/api' });
 
   return app;

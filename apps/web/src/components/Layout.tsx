@@ -42,7 +42,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/customers', label: 'Kunden & Standorte', icon: Settings },
       { to: '/monitoring', label: 'Monitoring', icon: Activity },
-      { to: '/patches', label: 'Patch-Management', icon: Package, planned: true },
+      { to: '/patches', label: 'Patch-Management', icon: Package },
       { to: '/scripts', label: 'Skripte & Automatisierung', icon: ScrollText, planned: true },
     ],
   },

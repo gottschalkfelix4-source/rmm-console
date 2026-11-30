@@ -12,6 +12,7 @@ import {
   Moon,
   Power,
   RotateCw,
+  Package,
   ScrollText,
   Terminal,
 } from 'lucide-react';
@@ -19,10 +20,12 @@ import { api, type DeviceDetail, type RemoteMode } from '../api';
 import { formatBytes, formatDateTime, formatRelative } from '../lib/format';
 import { DeviceClassIcon, deviceClassLabel, ErrorBox, Modal, Spinner, StateBadge, StatusBadge } from '../components/ui';
 import { DeviceMonitoringTab } from './DeviceMonitoringTab';
+import { DevicePatchesTab } from './DevicePatchesTab';
 
 const TABS: { key: string; label: string; icon: React.ComponentType<{ className?: string }>; remote?: RemoteMode }[] = [
   { key: 'overview', label: 'Übersicht', icon: Info },
   { key: 'monitoring', label: 'Monitoring', icon: Activity },
+  { key: 'patches', label: 'Patches', icon: Package },
   { key: 'desktop', label: 'Remote Desktop', icon: Monitor, remote: 'desktop' },
   { key: 'terminal', label: 'Terminal', icon: Terminal, remote: 'terminal' },
   { key: 'files', label: 'Dateien', icon: FolderOpen, remote: 'files' },
@@ -112,6 +115,8 @@ export function DeviceDetailPage() {
           <RemoteFrame key={activeTab.key} deviceId={id} mode={activeTab.remote} online={device.online} />
         ) : activeTab.key === 'monitoring' ? (
           <DeviceMonitoringTab deviceId={id} online={device.online} />
+        ) : activeTab.key === 'patches' ? (
+          <DevicePatchesTab deviceId={id} online={device.online} />
         ) : (
           <Overview data={detail.data} />
         )}

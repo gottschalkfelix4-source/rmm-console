@@ -5,6 +5,7 @@ import { MeshClient } from './mesh/client.js';
 import { buildApp } from './app.js';
 import { MonitoringEngine } from './monitoring/engine.js';
 import { Notifier } from './monitoring/notifier.js';
+import { PatchEngine } from './patches/engine.js';
 
 async function seedAdmin() {
   const existing = await db.select({ id: schema.users.id }).from(schema.users).limit(1);
@@ -37,15 +38,18 @@ async function main() {
     retentionDays: env.MONITOR_RETENTION_DAYS,
     log: (l, m) => log(l, m),
   });
-  const app = await buildApp(mesh, monitoring);
+  const patches = new PatchEngine(mesh, { log: (l, m) => log(l, m) });
+  const app = await buildApp(mesh, monitoring, patches);
   log = (level, msg) => app.log[level](msg);
   mesh.start();
   await monitoring.start();
+  await patches.start();
 
   await app.listen({ port: env.API_PORT, host: '127.0.0.1' });
 
   const shutdown = async () => {
     monitoring.stop();
+    patches.stop();
     mesh.stop();
     await app.close();
     await pool.end();

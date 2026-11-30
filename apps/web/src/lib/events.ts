@@ -24,6 +24,10 @@ export function useLiveEvents(enabled: boolean) {
       qc.invalidateQueries({ queryKey: ['device'] });
       qc.invalidateQueries({ queryKey: ['device-monitoring'] });
     });
+    es.addEventListener('patches', () => {
+      qc.invalidateQueries({ queryKey: ['patches'] });
+      qc.invalidateQueries({ queryKey: ['device-patches'] });
+    });
     es.addEventListener('mesh', (e) => {
       const { connected } = JSON.parse((e as MessageEvent).data);
       setMeshConnected(connected);

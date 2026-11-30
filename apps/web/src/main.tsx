@@ -14,6 +14,7 @@ import { DeviceDetailPage } from './pages/DeviceDetailPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { AlertsPage } from './pages/AlertsPage';
 import { MonitoringPage } from './pages/MonitoringPage';
+import { PatchesPage } from './pages/PatchesPage';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
@@ -43,6 +44,7 @@ const router = createBrowserRouter([
           { path: 'devices', element: <DevicesPage /> },
           { path: 'issues', element: <AlertsPage /> },
           { path: 'monitoring', element: <MonitoringPage /> },
+          { path: 'patches', element: <PatchesPage /> },
           { path: 'devices/:id/:tab?', element: <DeviceDetailPage /> },
           { path: 'customers', element: <CustomersPage /> },
           { path: '*', element: <Navigate to="/" replace /> },

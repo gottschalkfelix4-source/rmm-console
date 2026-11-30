@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Bell, Building2, Globe, Mail, MapPin, Pencil, Plus, Send, Trash2, Webhook } from 'lucide-react';
+import { Bell, Mail, Pencil, Plus, Send, Trash2, Webhook } from 'lucide-react';
 import { api, type CheckType, type MonitorRule, type MonitorRuleInput, type NotificationChannel, type NotificationChannelInput, type Tree } from '../api';
 import { ErrorBox, Modal, PageHeader, Spinner, StateIcon } from '../components/ui';
+import { ScopeSelect, Switch, scopeLabel } from '../components/forms';
 
 const CHECKS: Record<CheckType, { label: string; unit: string; hint: string }> = {
   offline: { label: 'Agent offline', unit: 'min', hint: 'Minuten ohne Verbindung zum Agenten' },
@@ -13,18 +14,6 @@ const CHECKS: Record<CheckType, { label: string; unit: string; hint: string }> =
 };
 
 const CHECK_ORDER: CheckType[] = ['offline', 'cpu', 'memory', 'disk'];
-
-function scopeLabel(r: MonitorRule, tree: Tree | undefined) {
-  if (r.siteId) {
-    for (const c of tree?.customers ?? []) {
-      const s = c.sites.find((x) => x.id === r.siteId);
-      if (s) return { icon: MapPin, text: `${c.name} / ${s.name}` };
-    }
-    return { icon: MapPin, text: 'Standort' };
-  }
-  if (r.customerId) return { icon: Building2, text: tree?.customers.find((c) => c.id === r.customerId)?.name ?? 'Kunde' };
-  return { icon: Globe, text: 'Service-Organisation (alle)' };
-}
 
 export function MonitoringPage() {
   const qc = useQueryClient();
@@ -215,20 +204,6 @@ export function MonitoringPage() {
   );
 }
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={onChange}
-      className={clsx('relative inline-flex h-4.5 w-8 items-center rounded-full transition', checked ? 'bg-brand-600' : 'bg-slate-300')}
-    >
-      <span className={clsx('inline-block size-3.5 rounded-full bg-white shadow transition', checked ? 'translate-x-4' : 'translate-x-0.5')} />
-    </button>
-  );
-}
-
 const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
 
 function RuleDialog({ rule, tree, onClose, onSaved }: { rule: MonitorRule | null; tree: Tree | undefined; onClose: () => void; onSaved: () => void }) {
@@ -237,7 +212,6 @@ function RuleDialog({ rule, tree, onClose, onSaved }: { rule: MonitorRule | null
   );
   const [warn, setWarn] = useState(form.warnThreshold?.toString() ?? '');
   const [fail, setFail] = useState(form.failThreshold?.toString() ?? '');
-  const scopeValue = form.siteId ? `site:${form.siteId}` : form.customerId ? `customer:${form.customerId}` : 'so';
 
   const save = useMutation({
     mutationFn: () => {
@@ -298,30 +272,7 @@ function RuleDialog({ rule, tree, onClose, onSaved }: { rule: MonitorRule | null
           </div>
           <div>
             <label className="label">Gilt für</label>
-            <select
-              className="input"
-              value={scopeValue}
-              onChange={(e) => {
-                const [kind, id] = e.target.value.split(':');
-                if (kind === 'site') {
-                  const c = tree?.customers.find((x) => x.sites.some((s) => s.id === id));
-                  setForm((f) => ({ ...f, siteId: id!, customerId: c?.id ?? null }));
-                } else if (kind === 'customer') setForm((f) => ({ ...f, customerId: id!, siteId: null }));
-                else setForm((f) => ({ ...f, customerId: null, siteId: null }));
-              }}
-            >
-              <option value="so">Service-Organisation (alle Geräte)</option>
-              {tree?.customers.map((c) => (
-                <optgroup key={c.id} label={c.name}>
-                  <option value={`customer:${c.id}`}>{c.name} – alle Standorte</option>
-                  {c.sites.map((s) => (
-                    <option key={s.id} value={`site:${s.id}`}>
-                      {c.name} / {s.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            <ScopeSelect value={form} tree={tree} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
           </div>
           <div>
             <label className="label">Warnung ab ({meta.unit})</label>

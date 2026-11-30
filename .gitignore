@@ -4,3 +4,4 @@ dist/
 docker/meshcentral/config.json
 *.log
 docker/demo-agent/
+*.tsbuildinfo
