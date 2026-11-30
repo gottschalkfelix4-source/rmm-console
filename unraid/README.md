@@ -1,0 +1,93 @@
+# Installation auf Unraid
+
+Die RMM-Konsole besteht auf Unraid aus drei Containern:
+
+| Container | Image | Zweck |
+|---|---|---|
+| `rmm-console` | `ghcr.io/gottschalkfelix4-source/rmm-console` | Web-Oberfläche und Backend (Port 4100) |
+| `MeshCentral-RMM` | `ghcr.io/ylianst/meshcentral` | Agenten und Remote-Zugriff (Port 4430) |
+| PostgreSQL | `postgres` (z. B. aus den Community Apps) | Datenbank der Konsole |
+
+In den Beispielen steht `192.168.1.10` für die IP-Adresse des Unraid-Servers.
+
+## 1. Templates installieren
+
+Im Unraid-Terminal (oben rechts `>_`):
+
+```bash
+wget -O /boot/config/plugins/dockerMan/templates-user/my-rmm-console.xml \
+  https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/rmm-console.xml
+wget -O /boot/config/plugins/dockerMan/templates-user/my-MeshCentral-RMM.xml \
+  https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/meshcentral-rmm.xml
+```
+
+Danach erscheinen beide unter **Docker → Container hinzufügen → Vorlage**.
+
+## 2. PostgreSQL
+
+Einen PostgreSQL-Container installieren (Community Apps, Suche „PostgreSQL“, z. B. Version 17) mit
+Datenbank `rmm`, Benutzer `rmm` und eigenem Passwort. Die Verbindung lautet dann
+`postgres://rmm:PASSWORT@192.168.1.10:5432/rmm`. Die Tabellen legt die Konsole beim Start selbst an.
+
+## 3. MeshCentral
+
+Schlüssel erzeugen (wird gleich zweimal gebraucht):
+
+```bash
+openssl rand -hex 80
+```
+
+Konfiguration anlegen:
+
+```bash
+mkdir -p /mnt/user/appdata/meshcentral-rmm/meshcentral-data
+wget -O /mnt/user/appdata/meshcentral-rmm/meshcentral-data/config.json \
+  https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/meshcentral-config.example.json
+nano /mnt/user/appdata/meshcentral-rmm/meshcentral-data/config.json
+```
+
+In der Datei `cert` auf die IP-Adresse oder Domain des Servers setzen (sie muss einen Punkt enthalten, sonst
+arbeitet MeshCentral nur im lokalen Netzsegment) und bei `LoginCookieEncryptionKey` den erzeugten Schlüssel eintragen.
+Dann den Container **MeshCentral-RMM** aus der Vorlage anlegen und starten.
+
+Service-Konto für die Konsole anlegen (MeshCentral dafür kurz anhalten, `PASSWORT` ersetzen):
+
+```bash
+docker stop MeshCentral-RMM
+for args in "--createaccount rmm-service --pass PASSWORT --email rmm-service@rmm.local" "--adminaccount rmm-service"; do
+  docker run --rm -v /mnt/user/appdata/meshcentral-rmm/meshcentral-data:/opt/meshcentral/meshcentral-data \
+    --entrypoint node ghcr.io/ylianst/meshcentral:latest /opt/meshcentral/meshcentral/meshcentral \
+    --configfile /opt/meshcentral/meshcentral-data/config.json $args
+done
+docker start MeshCentral-RMM
+```
+
+## 4. RMM-Konsole
+
+Container **rmm-console** aus der Vorlage anlegen und ausfüllen:
+
+| Feld | Wert |
+|---|---|
+| Konsolen-URL | `http://192.168.1.10:4100` |
+| Datenbank | `postgres://rmm:PASSWORT@192.168.1.10:5432/rmm` |
+| Admin-E-Mail / -Passwort | Anmeldung für die Weboberfläche |
+| MeshCentral-URL (intern und Browser) | `https://192.168.1.10:4430` |
+| MeshCentral-Benutzer / -Passwort | `rmm-service` und das Passwort aus Schritt 3 |
+| MeshCentral-Schlüssel | derselbe Schlüssel wie in der `config.json` |
+| Selbstsigniertes Zertifikat akzeptieren | `true` |
+
+Nach dem Start die Weboberfläche über das Container-Symbol → **WebUI** öffnen. Unter
+„Kunden & Standorte“ einen Standort anlegen und dort den Agenten-Installer herunterladen.
+
+**Zertifikat:** Solange MeshCentral ein selbstsigniertes Zertifikat nutzt, `https://192.168.1.10:4430`
+einmal im Browser öffnen und die Warnung bestätigen, sonst bleiben die eingebetteten Remote-Fenster leer.
+Für den Betrieb außerhalb des LANs gehören Konsole und MeshCentral hinter einen Reverse-Proxy mit gültigem
+Zertifikat (z. B. Nginx Proxy Manager); dann die URLs entsprechend anpassen und `MESH_TLS_INSECURE` auf `false` setzen.
+
+**Zeitzone:** Wartungsfenster des Patch-Managements gelten in der Zeitzone des Containers. Unraid übergibt
+seine Zeitzone automatisch (`TZ`).
+
+## Aktualisieren
+
+Das Image wird bei jedem Push auf `master` neu gebaut. In Unraid unter **Docker** auf „Nach Updates suchen“
+klicken und den Container aktualisieren; Datenbank-Migrationen laufen beim Start automatisch.

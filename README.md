@@ -21,6 +21,8 @@ Browser ──► Web-UI (React, :5180) ──/api──► Backend (Fastify, :4
 | `docker-compose.yml` | MeshCentral, Postgres und optional ein Demo-Agent |
 | `scripts/setup.mjs` | Einmaliges Setup: `.env`, MeshCentral-Konfiguration, Service-Account |
 | `scripts/demo-agent.mjs` | Startet einen Linux-Agenten im Container als Testgerät |
+| `Dockerfile` | Produktions-Image: Backend liefert die gebaute Web-UI selbst aus |
+| `unraid/` | Unraid-Templates für Konsole und MeshCentral, Installationsanleitung |
 
 ### Zusammenspiel mit MeshCentral
 
@@ -64,6 +66,19 @@ Browser ──► Web-UI (React, :5180) ──/api──► Backend (Fastify, :4
 - **Aufträge:** Scans und Installationen laufen als Aufträge in einer Warteschlange (höchstens 8 gleichzeitig, einer je Gerät).
   Offline-Geräte werden bis zu 24 Stunden später bedient. Nach jeder Installation wird erneut gescannt, um das Ergebnis zu bestätigen.
   Jeder Auftrag erscheint im MeshCentral-Ereignisprotokoll des Geräts.
+
+## Betrieb mit Docker / Unraid
+
+Das Image `ghcr.io/gottschalkfelix4-source/rmm-console:latest` wird bei jedem Push auf `master` per GitHub Actions gebaut.
+Es enthält Backend und Web-UI (Port 4100); MeshCentral und PostgreSQL laufen als eigene Container.
+
+Unraid-Template installieren (im Unraid-Terminal):
+
+```bash
+wget -O /boot/config/plugins/dockerMan/templates-user/my-rmm-console.xml   https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/rmm-console.xml
+```
+
+Die vollständige Anleitung inklusive MeshCentral-Template und Service-Konto steht in [unraid/README.md](unraid/README.md).
 
 ## Lokale Entwicklung
 

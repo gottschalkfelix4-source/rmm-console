@@ -20,7 +20,8 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       path: '/',
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      // Nur über HTTPS senden, wenn die Konsole per HTTPS aufgerufen wird (auch hinter einem Proxy)
+      secure: req.protocol === 'https',
       maxAge: 12 * 60 * 60,
     });
     return { user: payload };

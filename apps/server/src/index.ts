@@ -45,7 +45,7 @@ async function main() {
   await monitoring.start();
   await patches.start();
 
-  await app.listen({ port: env.API_PORT, host: '127.0.0.1' });
+  await app.listen({ port: env.API_PORT, host: env.API_HOST });
 
   const shutdown = async () => {
     monitoring.stop();

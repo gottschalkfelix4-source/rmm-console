@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import fastifyStatic from '@fastify/static';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { env } from './env.js';
@@ -40,6 +43,8 @@ export const AUTH_COOKIE = 'rmm_token';
 export async function buildApp(mesh: MeshClient, monitoring: MonitoringEngine, patches: PatchEngine) {
   const app = Fastify({
     logger: { level: 'info', transport: undefined },
+    // Hinter einem Reverse-Proxy (z. B. Nginx Proxy Manager) X-Forwarded-Proto auswerten
+    trustProxy: true,
   });
 
   app.decorate('mesh', mesh);
@@ -80,6 +85,17 @@ export async function buildApp(mesh: MeshClient, monitoring: MonitoringEngine, p
     await api.register(monitoringRoutes);
     await api.register(patchRoutes);
   }, { prefix: '/api' });
+
+  // Gebaute Web-UI ausliefern (Container-Betrieb); in der Entwicklung übernimmt das Vite
+  const webDist = env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
+  if (existsSync(`${webDist}/index.html`)) {
+    await app.register(fastifyStatic, { root: webDist, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method !== 'GET' || req.url.startsWith('/api/')) return reply.code(404).send({ error: 'Nicht gefunden' });
+      return reply.sendFile('index.html'); // Client-seitiges Routing
+    });
+    app.log.info(`Web-UI wird aus ${webDist} ausgeliefert`);
+  }
 
   return app;
 }

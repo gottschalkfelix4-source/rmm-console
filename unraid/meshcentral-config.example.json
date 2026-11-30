@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Ylianst/MeshCentral/master/meshcentral-config-schema.json",
+  "settings": {
+    "cert": "UNRAID-IP-ODER-DOMAIN",
+    "port": 4430,
+    "aliasPort": 4430,
+    "redirPort": 0,
+    "WANonly": true,
+    "SelfUpdate": false,
+    "AllowFraming": true,
+    "WebRTC": true,
+    "AgentPong": 300,
+    "plugins": { "enabled": false },
+    "LoginCookieEncryptionKey": "HIER-160-HEX-ZEICHEN-EINTRAGEN"
+  },
+  "domains": {
+    "": {
+      "title": "RMM Engine",
+      "NewAccounts": false,
+      "minify": true,
+      "localSessionRecording": false
+    }
+  }
+}

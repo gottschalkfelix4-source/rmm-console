@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>MeshCentral-RMM</Name>
+  <Repository>ghcr.io/ylianst/meshcentral:latest</Repository>
+  <Registry>https://github.com/Ylianst/MeshCentral/pkgs/container/meshcentral</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/gottschalkfelix4-source/rmm-console/issues</Support>
+  <Project>https://meshcentral.com</Project>
+  <Overview>MeshCentral als Engine für die RMM-Konsole. Die Konfiguration liegt in appdata/meshcentral-rmm/meshcentral-data/config.json und muss vor dem ersten Start angelegt werden (Vorlage unter https://github.com/gottschalkfelix4-source/rmm-console/tree/master/unraid). Der Port muss innen und außen gleich sein, weil MeshCentral ihn in die Agent-Installer schreibt.</Overview>
+  <Category>Network:Management Tools:</Category>
+  <WebUI>https://[IP]:[PORT:4430]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/meshcentral-rmm.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/icon.png</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>config.json mit LoginCookieEncryptionKey, siehe https://github.com/gottschalkfelix4-source/rmm-console/tree/master/unraid</Requires>
+  <Config Name="HTTPS-Port" Target="4430" Default="4430" Mode="tcp" Description="Muss dem port in der config.json entsprechen" Type="Port" Display="always" Required="true" Mask="false">4430</Config>
+  <Config Name="Daten" Target="/opt/meshcentral/meshcentral-data" Default="/mnt/user/appdata/meshcentral-rmm/meshcentral-data" Mode="rw" Description="Konfiguration, Datenbank und Zertifikate" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/meshcentral-rmm/meshcentral-data</Config>
+  <Config Name="Dateien" Target="/opt/meshcentral/meshcentral-files" Default="/mnt/user/appdata/meshcentral-rmm/meshcentral-files" Mode="rw" Description="Hochgeladene Dateien" Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/meshcentral-rmm/meshcentral-files</Config>
+  <Config Name="Sicherungen" Target="/opt/meshcentral/meshcentral-backups" Default="/mnt/user/appdata/meshcentral-rmm/meshcentral-backups" Mode="rw" Description="Automatische Sicherungen" Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/meshcentral-rmm/meshcentral-backups</Config>
+  <Config Name="Konfiguration nicht überschreiben" Target="DYNAMIC_CONFIG" Default="false" Mode="" Description="false: das Image lässt die eigene config.json unverändert" Type="Variable" Display="advanced" Required="true" Mask="false">false</Config>
+</Container>

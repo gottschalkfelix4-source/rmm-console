@@ -1,10 +1,17 @@
 import { z } from 'zod';
+import { createHmac } from 'node:crypto';
 
 const schema = z.object({
   API_PORT: z.coerce.number().default(4100),
+  /** Adresse, auf der das Backend lauscht (im Container 0.0.0.0) */
+  API_HOST: z.string().default('127.0.0.1'),
+  /** Öffentliche URL der Konsole (für Links in Benachrichtigungen) */
   WEB_ORIGIN: z.string().default('http://localhost:5180'),
+  /** Verzeichnis mit der gebauten Web-UI; wenn vorhanden, liefert das Backend sie selbst aus */
+  WEB_DIST: z.string().optional(),
   DATABASE_URL: z.string(),
-  JWT_SECRET: z.string().min(32),
+  /** Schlüssel für Anmelde-Cookies; ohne Angabe aus MESH_LOGIN_KEY abgeleitet */
+  JWT_SECRET: z.string().min(32).optional(),
   ADMIN_EMAIL: z.string().email(),
   ADMIN_PASSWORD: z.string().min(8),
 
@@ -48,4 +55,7 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+export const env = {
+  ...parsed.data,
+  JWT_SECRET: parsed.data.JWT_SECRET ?? createHmac('sha256', parsed.data.MESH_LOGIN_KEY).update('rmm-console-jwt').digest('hex'),
+};
