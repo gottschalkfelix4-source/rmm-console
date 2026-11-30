@@ -89,14 +89,16 @@ jq --arg cert "$SERVER_NAME" --argjson port "$MESH_PORT" --arg key "$MESH_LOGIN_
   '.settings.cert = $cert | .settings.port = $port | .settings.aliasPort = $port | .settings.LoginCookieEncryptionKey = $key' \
   "$MESH_CONFIG" > "$tmp" && mv "$tmp" "$MESH_CONFIG"
 
-# Service-Konto für die Konsole (MeshCentral darf dabei noch nicht laufen)
-if [[ ! -f "$MESH_DIR/.service-account" ]]; then
+# Service-Konto für die Konsole (MeshCentral darf dabei noch nicht laufen). Die Markierung liegt neben der
+# MeshCentral-Datenbank: Fehlt die Datenbank, wird das Konto neu angelegt.
+if [[ ! -f "$MESH_DIR/data/.rmm-service-account" || ! -f "$MESH_DIR/data/meshcentral.db" ]]; then
   log "Lege MeshCentral-Service-Konto an"
   "${MESH_CLI[@]}" --createaccount "$MESH_USER" --pass "$MESH_PASSWORD" --email "$MESH_USER@rmm.local" || true
   "${MESH_CLI[@]}" --resetaccount "$MESH_USER" --pass "$MESH_PASSWORD"
   "${MESH_CLI[@]}" --adminaccount "$MESH_USER"
-  touch "$MESH_DIR/.service-account"
+  touch "$MESH_DIR/data/.rmm-service-account"
 fi
+rm -f "$MESH_DIR/.service-account" # Markierung früherer Versionen
 
 # ---- Dienste starten ------------------------------------------------------------------
 pids=()

@@ -112,10 +112,25 @@ export const customerRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
+  /**
+   * Standort samt gültiger MeshCentral-Gerätegruppe. Fehlt die Gruppe in MeshCentral (z. B. nach Verlust der
+   * MeshCentral-Datenbank), wird sie neu angelegt und der Standort umgehängt.
+   */
+  async function siteWithGroup(siteId: string) {
+    const [site] = await db.select().from(schema.sites).where(eq(schema.sites.id, siteId));
+    if (!site) throw Object.assign(new Error('Standort nicht gefunden'), { statusCode: 404 });
+    if (!mesh.groupsLoaded) throw Object.assign(new Error('MeshCentral ist nicht verbunden'), { statusCode: 503 });
+    if (mesh.groups.has(site.meshId)) return site;
+    const [customer] = await db.select().from(schema.customers).where(eq(schema.customers.id, site.customerId));
+    const meshId = await mesh.createGroup(`${customer?.name ?? 'Kunde'} / ${site.name}`, `RMM-Standort von ${customer?.name ?? ''}`);
+    const [updated] = await db.update(schema.sites).set({ meshId }).where(eq(schema.sites.id, site.id)).returning();
+    app.log.warn({ site: site.name }, 'MeshCentral-Gruppe des Standorts fehlte und wurde neu angelegt');
+    return updated!;
+  }
+
   /** Agent-Installation für einen Standort: Einladungslink + direkte Downloads. */
-  app.get<{ Params: { id: string } }>('/sites/:id/installer', async (req, reply) => {
-    const [site] = await db.select().from(schema.sites).where(eq(schema.sites.id, req.params.id));
-    if (!site) return reply.code(404).send({ error: 'Standort nicht gefunden' });
+  app.get<{ Params: { id: string } }>('/sites/:id/installer', async (req) => {
+    const site = await siteWithGroup(req.params.id);
     const inviteUrl = await mesh.createInviteLink(site.meshId, 0);
     const base = env.MESH_PUBLIC_URL.replace(/\/$/, '');
     const mid = encodeURIComponent(shortId(site.meshId));
@@ -131,8 +146,7 @@ export const customerRoutes: FastifyPluginAsync = async (app) => {
   /** Windows-Agent mit eingebetteter Standort-Konfiguration: von MeshCentral (intern) holen und durchreichen */
   app.get<{ Params: { id: string; agent: string } }>('/sites/:id/agent/:agent', async (req, reply) => {
     if (!WINDOWS_AGENTS.some(([id]) => id === req.params.agent)) return reply.code(404).send({ error: 'Unbekannter Agent-Typ' });
-    const [site] = await db.select().from(schema.sites).where(eq(schema.sites.id, req.params.id));
-    if (!site) return reply.code(404).send({ error: 'Standort nicht gefunden' });
+    const site = await siteWithGroup(req.params.id);
     const url = `${env.MESH_URL.replace(/\/$/, '')}/meshagents?id=${req.params.agent}&meshid=${encodeURIComponent(shortId(site.meshId))}&installflags=0`;
 
     const upstream = await new Promise<import('node:http').IncomingMessage>((resolve, reject) => {

@@ -38,6 +38,7 @@ export class MeshClient extends EventEmitter {
   private pingTimer: NodeJS.Timeout | null = null;
   private stopped = false;
   private _connected = false;
+  private _groupsLoaded = false;
 
   constructor(private readonly opts: MeshClientOptions) {
     super();
@@ -45,6 +46,11 @@ export class MeshClient extends EventEmitter {
 
   get connected() {
     return this._connected;
+  }
+
+  /** Gruppenliste seit der aktuellen Verbindung vollständig geladen */
+  get groupsLoaded() {
+    return this._connected && this._groupsLoaded;
   }
 
   start() {
@@ -96,6 +102,7 @@ export class MeshClient extends EventEmitter {
       if (this.pingTimer) clearInterval(this.pingTimer);
       this.pingTimer = null;
       this.setConnected(false);
+      this._groupsLoaded = false;
       for (const [id, p] of this.pending) {
         clearTimeout(p.timer);
         p.reject(new Error('Verbindung zu MeshCentral getrennt'));
@@ -207,6 +214,7 @@ export class MeshClient extends EventEmitter {
     const res = await this.request<{ meshes: MeshGroup[] }>({ action: 'meshes' });
     this.groups.clear();
     for (const m of res.meshes ?? []) this.groups.set(m._id, m);
+    this._groupsLoaded = true;
     this.emit('groups');
   }
 

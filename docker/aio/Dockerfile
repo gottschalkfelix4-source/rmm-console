@@ -12,9 +12,16 @@ COPY apps/server apps/server
 COPY apps/web apps/web
 RUN npm run build -w apps/server && npm run build -w apps/web
 
-FROM ghcr.io/ylianst/meshcentral:latest
-RUN apk add --no-cache postgresql18 postgresql18-client su-exec tini tzdata openssl \
+# MeshCentral samt vorinstallierten Modulen aus dem offiziellen Image übernehmen. Nicht direkt darauf
+# aufbauen: Es deklariert /opt/meshcentral/meshcentral-* als VOLUME, Docker legt dort anonyme Volumes an,
+# und die Daten gingen bei jedem Update des Containers verloren.
+FROM ghcr.io/ylianst/meshcentral:latest AS meshcentral
+
+# Gleiche Node-Hauptversion und Alpine wie das MeshCentral-Image (native Module)
+FROM node:24-alpine
+RUN apk add --no-cache bash jq postgresql18 postgresql18-client su-exec tini tzdata openssl \
  && adduser -D -H -s /sbin/nologin rmm
+COPY --from=meshcentral /opt/meshcentral/meshcentral /opt/meshcentral/meshcentral
 
 # Konsole: nur Laufzeit-Abhängigkeiten des Backends
 WORKDIR /opt/rmm
@@ -27,7 +34,7 @@ COPY apps/server/drizzle apps/server/drizzle
 COPY --from=build /app/apps/web/dist apps/web/dist
 
 # Alle veränderlichen Daten liegen unter /data (ein Volume)
-RUN for d in data files backups; do rm -rf /opt/meshcentral/meshcentral-$d; ln -s /data/meshcentral/$d /opt/meshcentral/meshcentral-$d; done
+RUN for d in data files backups; do ln -s /data/meshcentral/$d /opt/meshcentral/meshcentral-$d; done
 COPY docker/aio/start.sh /usr/local/bin/rmm-aio
 RUN sed -i 's/\r$//' /usr/local/bin/rmm-aio && chmod 755 /usr/local/bin/rmm-aio
 
