@@ -71,7 +71,8 @@ export async function buildApp(mesh: MeshClient, monitoring: MonitoringEngine, p
       return reply.code(400).send({ error: 'Ungültige Eingabe', details: err.issues });
     }
     const status = err.statusCode ?? 500;
-    if (status >= 500) app.log.error(err);
+    if (status === 503) app.log.warn(err.message); // MeshCentral (noch) nicht erreichbar – kein Programmfehler
+    else if (status >= 500) app.log.error(err);
     return reply.code(status).send({ error: err.message ?? 'Interner Fehler' });
   });
 

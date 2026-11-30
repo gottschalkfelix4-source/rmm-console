@@ -111,7 +111,8 @@ export class MeshClient extends EventEmitter {
       if (this.stopped) return;
       this.log('warn', `Verbindung getrennt, neuer Versuch in ${this.reconnectDelay / 1000}s`);
       setTimeout(() => this.connect(), this.reconnectDelay);
-      this.reconnectDelay = Math.min(this.reconnectDelay * 2, 30_000);
+      // Höchstens 5 s Pause: MeshCentral im selben Container braucht beim Start mitunter Minuten
+      this.reconnectDelay = Math.min(this.reconnectDelay * 2, 5_000);
     });
   }
 
@@ -136,7 +137,7 @@ export class MeshClient extends EventEmitter {
     /** false: nur über `tag` zuordnen (z. B. bei Agent-Nachrichten, die MeshCentral vorab per responseid quittiert) */
     withResponseId = true,
   ): Promise<T> {
-    if (!this._connected) return Promise.reject(new Error('MeshCentral ist nicht verbunden'));
+    if (!this._connected) return Promise.reject(Object.assign(new Error(NOT_CONNECTED), { statusCode: 503 }));
     const id = `rmm-${++this.seq}`;
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -281,10 +282,13 @@ export class MeshClient extends EventEmitter {
 
   /** Befehl ohne Antwort senden (z. B. poweraction, das keine Bestätigung zurückgibt). */
   fire(command: Record<string, unknown>) {
-    if (!this._connected) throw new Error('MeshCentral ist nicht verbunden');
+    if (!this._connected) throw Object.assign(new Error(NOT_CONNECTED), { statusCode: 503 });
     this.send(command);
   }
 }
+
+export const NOT_CONNECTED =
+  'MeshCentral ist gerade nicht erreichbar. Direkt nach dem Start des Containers kann das einige Minuten dauern – bitte gleich noch einmal versuchen.';
 
 export function isAgentOnline(node: MeshNode) {
   return ((node.conn ?? 0) & 1) !== 0;

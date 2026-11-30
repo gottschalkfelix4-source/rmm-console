@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema } from '../db/index.js';
-import { isAgentOnline } from '../mesh/client.js';
+import { isAgentOnline, NOT_CONNECTED } from '../mesh/client.js';
 import { env } from '../env.js';
 import { shortId } from '../services/devices.js';
 
@@ -119,7 +119,7 @@ export const customerRoutes: FastifyPluginAsync = async (app) => {
   async function siteWithGroup(siteId: string) {
     const [site] = await db.select().from(schema.sites).where(eq(schema.sites.id, siteId));
     if (!site) throw Object.assign(new Error('Standort nicht gefunden'), { statusCode: 404 });
-    if (!mesh.groupsLoaded) throw Object.assign(new Error('MeshCentral ist nicht verbunden'), { statusCode: 503 });
+    if (!mesh.groupsLoaded) throw Object.assign(new Error(NOT_CONNECTED), { statusCode: 503 });
     if (mesh.groups.has(site.meshId)) return site;
     const [customer] = await db.select().from(schema.customers).where(eq(schema.customers.id, site.customerId));
     const meshId = await mesh.createGroup(`${customer?.name ?? 'Kunde'} / ${site.name}`, `RMM-Standort von ${customer?.name ?? ''}`);
