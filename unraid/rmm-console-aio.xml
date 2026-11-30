@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>rmm-console-aio</Name>
+  <Repository>ghcr.io/gottschalkfelix4-source/rmm-console-aio:latest</Repository>
+  <Registry>https://github.com/gottschalkfelix4-source/rmm-console/pkgs/container/rmm-console-aio</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/gottschalkfelix4-source/rmm-console/issues</Support>
+  <Project>https://github.com/gottschalkfelix4-source/rmm-console</Project>
+  <Overview>RMM-Konsole als All-in-One-Container: Web-Oberfläche, MeshCentral (Agenten und Fernzugriff) und PostgreSQL in einem Image. Kunden und Standorte, Geräteliste, Monitoring mit Alarmen, Patch-Management und eingebetteter Remote Desktop. Schlüssel, Passwörter, Datenbank und MeshCentral-Service-Konto werden beim ersten Start automatisch angelegt; nötig sind nur die Server-Adresse und die Admin-Anmeldung. Der erste Start dauert einige Minuten (Zertifikate, Download der Agenten).</Overview>
+  <Category>Network:Management Tools: Status:Stable</Category>
+  <WebUI>http://[IP]:[PORT:4100]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/rmm-console-aio.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/icon.png</Icon>
+  <ExtraParams>--stop-timeout=60</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Web-Port" Target="4100" Default="4100" Mode="tcp" Description="Port der Web-Oberfläche" Type="Port" Display="always" Required="true" Mask="false">4100</Config>
+  <Config Name="MeshCentral-Port" Target="4430" Default="4430" Mode="tcp" Description="HTTPS-Port für Agenten und Remote-Sitzungen. Muss auf beiden Seiten gleich sein und der Variablen MESH_PORT entsprechen." Type="Port" Display="always" Required="true" Mask="false">4430</Config>
+  <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/rmm-console-aio" Mode="rw" Description="Datenbank, MeshCentral-Daten, Zertifikate und erzeugte Schlüssel (secrets.env)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/rmm-console-aio</Config>
+  <Config Name="Server-Adresse" Target="SERVER_NAME" Default="" Mode="" Description="IP-Adresse oder Domain dieses Servers, über die Agenten und Browser MeshCentral erreichen, z. B. 192.168.1.10 (muss einen Punkt enthalten)" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Admin-E-Mail" Target="ADMIN_EMAIL" Default="admin@rmm.local" Mode="" Description="Anmeldung des ersten Administrators (wird nur beim allerersten Start angelegt)" Type="Variable" Display="always" Required="true" Mask="false">admin@rmm.local</Config>
+  <Config Name="Admin-Passwort" Target="ADMIN_PASSWORD" Default="" Mode="" Description="Passwort des ersten Administrators, mindestens 8 Zeichen" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="MESH_PORT" Target="MESH_PORT" Default="4430" Mode="" Description="Port von MeshCentral im Container; nur zusammen mit dem MeshCentral-Port oben ändern" Type="Variable" Display="advanced" Required="true" Mask="false">4430</Config>
+  <Config Name="Konsolen-URL" Target="WEB_ORIGIN" Default="" Mode="" Description="Optional: abweichende Adresse der Konsole für Links in Benachrichtigungen (Standard http://Server-Adresse:4100)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="MeshCentral-URL (Browser)" Target="MESH_PUBLIC_URL" Default="" Mode="" Description="Optional: abweichende Adresse von MeshCentral für den Browser, z. B. hinter einem Reverse-Proxy (Standard https://Server-Adresse:MESH_PORT)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="SMTP-Server" Target="SMTP_HOST" Default="" Mode="" Description="Optional: Mailserver für E-Mail-Benachrichtigungen" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="SMTP-Port" Target="SMTP_PORT" Default="587" Mode="" Description="Port des Mailservers" Type="Variable" Display="advanced" Required="false" Mask="false">587</Config>
+  <Config Name="SMTP mit TLS" Target="SMTP_SECURE" Default="false|true" Mode="" Description="true für Port 465 (direktes TLS), sonst false" Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="SMTP-Benutzer" Target="SMTP_USER" Default="" Mode="" Description="Benutzername am Mailserver" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="SMTP-Passwort" Target="SMTP_PASS" Default="" Mode="" Description="Passwort am Mailserver" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Absender" Target="SMTP_FROM" Default="RMM Console &lt;rmm@localhost&gt;" Mode="" Description="Absenderadresse der Benachrichtigungen" Type="Variable" Display="advanced" Required="false" Mask="false">RMM Console &lt;rmm@localhost&gt;</Config>
+</Container>

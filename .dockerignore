@@ -3,6 +3,7 @@
 **/*.tsbuildinfo
 .env
 .git
-docker
+docker/meshcentral
+docker/demo-agent
 scripts
 *.log

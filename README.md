@@ -22,7 +22,8 @@ Browser ──► Web-UI (React, :5180) ──/api──► Backend (Fastify, :4
 | `scripts/setup.mjs` | Einmaliges Setup: `.env`, MeshCentral-Konfiguration, Service-Account |
 | `scripts/demo-agent.mjs` | Startet einen Linux-Agenten im Container als Testgerät |
 | `Dockerfile` | Produktions-Image: Backend liefert die gebaute Web-UI selbst aus |
-| `unraid/` | Unraid-Templates für Konsole und MeshCentral, Installationsanleitung |
+| `docker/aio/` | All-in-One-Image (Konsole, MeshCentral, PostgreSQL) mit Startskript |
+| `unraid/` | Unraid-Templates (All-in-One sowie Konsole und MeshCentral einzeln), Installationsanleitung |
 
 ### Zusammenspiel mit MeshCentral
 
@@ -69,16 +70,26 @@ Browser ──► Web-UI (React, :5180) ──/api──► Backend (Fastify, :4
 
 ## Betrieb mit Docker / Unraid
 
-Das Image `ghcr.io/gottschalkfelix4-source/rmm-console:latest` wird bei jedem Push auf `master` per GitHub Actions gebaut.
-Es enthält Backend und Web-UI (Port 4100); MeshCentral und PostgreSQL laufen als eigene Container.
+Zwei Images werden bei jedem Push auf `master` per GitHub Actions gebaut:
 
-Unraid-Template installieren (im Unraid-Terminal):
+| Image | Inhalt |
+|---|---|
+| `ghcr.io/gottschalkfelix4-source/rmm-console-aio` | **All-in-One:** Konsole, MeshCentral und PostgreSQL in einem Container (`docker/aio/`) |
+| `ghcr.io/gottschalkfelix4-source/rmm-console` | Nur Konsole (Backend + Web-UI); MeshCentral und PostgreSQL als eigene Container |
+
+All-in-One-Template für Unraid installieren (im Unraid-Terminal):
 
 ```bash
-wget -O /boot/config/plugins/dockerMan/templates-user/my-rmm-console.xml   https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/rmm-console.xml
+wget -O /boot/config/plugins/dockerMan/templates-user/my-rmm-console-aio.xml   https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/rmm-console-aio.xml
 ```
 
-Die vollständige Anleitung inklusive MeshCentral-Template und Service-Konto steht in [unraid/README.md](unraid/README.md).
+Ohne Unraid entspricht das:
+
+```bash
+docker run -d --name rmm-console-aio --restart unless-stopped --stop-timeout 60   -p 4100:4100 -p 4430:4430 -v rmm-data:/data   -e SERVER_NAME=192.168.1.10 -e ADMIN_EMAIL=admin@rmm.local -e ADMIN_PASSWORD=bitte-aendern   ghcr.io/gottschalkfelix4-source/rmm-console-aio:latest
+```
+
+Anleitungen für beide Varianten stehen in [unraid/README.md](unraid/README.md).
 
 ## Lokale Entwicklung
 

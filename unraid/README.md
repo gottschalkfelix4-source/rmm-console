@@ -1,6 +1,41 @@
 # Installation auf Unraid
 
-Die RMM-Konsole besteht auf Unraid aus drei Containern:
+Es gibt zwei Varianten:
+
+- **All-in-One (empfohlen für den Einstieg):** ein Container mit Konsole, MeshCentral und PostgreSQL.
+  Schlüssel, Passwörter, Datenbank und das MeshCentral-Service-Konto entstehen beim ersten Start automatisch.
+- **Getrennte Container:** Konsole, MeshCentral und PostgreSQL einzeln, z. B. um eine vorhandene Datenbank oder
+  einen vorhandenen MeshCentral-Server zu nutzen (ab Abschnitt „Getrennte Container“).
+
+## All-in-One
+
+Template installieren (im Unraid-Terminal, oben rechts `>_`):
+
+```bash
+wget -O /boot/config/plugins/dockerMan/templates-user/my-rmm-console-aio.xml   https://raw.githubusercontent.com/gottschalkfelix4-source/rmm-console/master/unraid/rmm-console-aio.xml
+```
+
+Dann **Docker → Container hinzufügen → Vorlage → rmm-console-aio** und ausfüllen:
+
+| Feld | Wert |
+|---|---|
+| Server-Adresse | IP-Adresse oder Domain des Unraid-Servers, z. B. `192.168.1.10` |
+| Admin-E-Mail / -Passwort | Anmeldung für die Weboberfläche |
+| Web-Port / MeshCentral-Port | `4100` / `4430` (der MeshCentral-Port muss innen und außen gleich sein) |
+
+Der erste Start dauert einige Minuten: MeshCentral erzeugt Zertifikate und lädt die Agenten herunter (ca. 100 MB).
+Danach über das Container-Symbol → **WebUI** anmelden, unter „Kunden & Standorte“ einen Standort anlegen und dort
+den Agenten-Installer herunterladen. Vorher `https://192.168.1.10:4430` einmal im Browser öffnen und das
+selbstsignierte Zertifikat bestätigen, sonst bleiben die eingebetteten Remote-Fenster leer.
+
+Alle Daten liegen unter `/mnt/user/appdata/rmm-console-aio` (Datenbank, MeshCentral, `secrets.env` mit den
+erzeugten Schlüsseln). Diese Datei nicht löschen: Ohne sie passen Datenbank-Passwort und MeshCentral-Schlüssel nicht mehr.
+
+Den MeshCentral-Port nur zusammen ändern: Port-Zuordnung **und** die Variable `MESH_PORT` (erweiterte Ansicht).
+
+## Getrennte Container
+
+Die RMM-Konsole besteht dann aus drei Containern:
 
 | Container | Image | Zweck |
 |---|---|---|
@@ -10,7 +45,7 @@ Die RMM-Konsole besteht auf Unraid aus drei Containern:
 
 In den Beispielen steht `192.168.1.10` für die IP-Adresse des Unraid-Servers.
 
-## 1. Templates installieren
+### 1. Templates installieren
 
 Im Unraid-Terminal (oben rechts `>_`):
 
@@ -23,13 +58,13 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-MeshCentral-RMM.xml \
 
 Danach erscheinen beide unter **Docker → Container hinzufügen → Vorlage**.
 
-## 2. PostgreSQL
+### 2. PostgreSQL
 
 Einen PostgreSQL-Container installieren (Community Apps, Suche „PostgreSQL“, z. B. Version 17) mit
 Datenbank `rmm`, Benutzer `rmm` und eigenem Passwort. Die Verbindung lautet dann
 `postgres://rmm:PASSWORT@192.168.1.10:5432/rmm`. Die Tabellen legt die Konsole beim Start selbst an.
 
-## 3. MeshCentral
+### 3. MeshCentral
 
 Schlüssel erzeugen (wird gleich zweimal gebraucht):
 
@@ -62,7 +97,7 @@ done
 docker start MeshCentral-RMM
 ```
 
-## 4. RMM-Konsole
+### 4. RMM-Konsole
 
 Container **rmm-console** aus der Vorlage anlegen und ausfüllen:
 
@@ -89,5 +124,5 @@ seine Zeitzone automatisch (`TZ`).
 
 ## Aktualisieren
 
-Das Image wird bei jedem Push auf `master` neu gebaut. In Unraid unter **Docker** auf „Nach Updates suchen“
+Beide Images (`rmm-console` und `rmm-console-aio`) werden bei jedem Push auf `master` neu gebaut. In Unraid unter **Docker** auf „Nach Updates suchen“
 klicken und den Container aktualisieren; Datenbank-Migrationen laufen beim Start automatisch.
