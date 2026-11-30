@@ -1,0 +1,23 @@
+{
+  "name": "rmm",
+  "private": true,
+  "version": "0.1.0",
+  "description": "RMM-Plattform auf Basis von MeshCentral mit eigener Web-UI",
+  "workspaces": [
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "demo-agent": "node scripts/demo-agent.mjs",
+    "infra:logs": "docker compose logs -f meshcentral",
+    "dev": "concurrently -n server,web -c blue,magenta \"npm run dev -w apps/server\" \"npm run dev -w apps/web\"",
+    "build": "npm run build -w apps/server && npm run build -w apps/web",
+    "typecheck": "npm run typecheck -w apps/server && npm run typecheck -w apps/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}

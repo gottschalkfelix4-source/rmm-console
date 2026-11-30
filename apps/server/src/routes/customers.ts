@@ -1,0 +1,131 @@
+import type { FastifyPluginAsync } from 'fastify';
+import { asc, eq } from 'drizzle-orm';
+import { z } from 'zod';
+import { db, schema } from '../db/index.js';
+import { isAgentOnline } from '../mesh/client.js';
+import { env } from '../env.js';
+import { shortId } from '../services/devices.js';
+
+const customerBody = z.object({ name: z.string().trim().min(1).max(100), notes: z.string().max(2000).optional() });
+const siteBody = z.object({
+  name: z.string().trim().min(1).max(100),
+  /** Optional: vorhandene MeshCentral-Gerätegruppe übernehmen statt neue anzulegen */
+  meshId: z.string().optional(),
+});
+
+export const customerRoutes: FastifyPluginAsync = async (app) => {
+  const mesh = app.mesh;
+
+  /** Gerätezahlen je Gerätegruppe (gesamt / online) */
+  function countsByGroup() {
+    const counts = new Map<string, { total: number; online: number }>();
+    for (const n of mesh.nodes.values()) {
+      const c = counts.get(n.meshid) ?? { total: 0, online: 0 };
+      c.total++;
+      if (isAgentOnline(n)) c.online++;
+      counts.set(n.meshid, c);
+    }
+    return counts;
+  }
+
+  /** Baum Service-Organisation → Kunden → Standorte inkl. Gerätezahlen, für die Scope-Navigation. */
+  app.get('/tree', async () => {
+    const customers = await db.select().from(schema.customers).orderBy(asc(schema.customers.name));
+    const sites = await db.select().from(schema.sites).orderBy(asc(schema.sites.name));
+    const counts = countsByGroup();
+    const mapped = new Set(sites.map((s) => s.meshId));
+
+    const tree = customers.map((c) => {
+      const cs = sites
+        .filter((s) => s.customerId === c.id)
+        .map((s) => ({ id: s.id, name: s.name, ...(counts.get(s.meshId) ?? { total: 0, online: 0 }) }));
+      return {
+        id: c.id,
+        name: c.name,
+        notes: c.notes,
+        total: cs.reduce((a, s) => a + s.total, 0),
+        online: cs.reduce((a, s) => a + s.online, 0),
+        sites: cs,
+      };
+    });
+
+    // MeshCentral-Gruppen, die noch keinem Standort zugeordnet sind
+    const unassigned = [...mesh.groups.values()]
+      .filter((g) => g.mtype === 2 && !mapped.has(g._id))
+      .map((g) => ({ meshId: g._id, name: g.name, ...(counts.get(g._id) ?? { total: 0, online: 0 }) }));
+
+    return { customers: tree, unassigned };
+  });
+
+  app.post('/customers', async (req, reply) => {
+    const body = customerBody.parse(req.body);
+    const [row] = await db.insert(schema.customers).values(body).returning();
+    return reply.code(201).send(row);
+  });
+
+  app.patch<{ Params: { id: string } }>('/customers/:id', async (req) => {
+    const body = customerBody.partial().parse(req.body);
+    const [row] = await db.update(schema.customers).set(body).where(eq(schema.customers.id, req.params.id)).returning();
+    if (!row) throw Object.assign(new Error('Kunde nicht gefunden'), { statusCode: 404 });
+    return row;
+  });
+
+  app.delete<{ Params: { id: string } }>('/customers/:id', async (req, reply) => {
+    const sites = await db.select().from(schema.sites).where(eq(schema.sites.customerId, req.params.id));
+    if (sites.length > 0) {
+      return reply.code(409).send({ error: 'Kunde hat noch Standorte. Bitte zuerst die Standorte entfernen.' });
+    }
+    await db.delete(schema.customers).where(eq(schema.customers.id, req.params.id));
+    return { ok: true };
+  });
+
+  /** Standort anlegen: erzeugt eine MeshCentral-Gerätegruppe "<Kunde> / <Standort>" (oder übernimmt eine vorhandene). */
+  app.post<{ Params: { id: string } }>('/customers/:id/sites', async (req, reply) => {
+    const body = siteBody.parse(req.body);
+    const [customer] = await db.select().from(schema.customers).where(eq(schema.customers.id, req.params.id));
+    if (!customer) return reply.code(404).send({ error: 'Kunde nicht gefunden' });
+
+    let meshId = body.meshId;
+    if (meshId) {
+      if (!mesh.groups.has(meshId)) return reply.code(400).send({ error: 'Gerätegruppe existiert nicht in MeshCentral' });
+    } else {
+      meshId = await mesh.createGroup(`${customer.name} / ${body.name}`, `RMM-Standort von ${customer.name}`);
+    }
+    const [row] = await db.insert(schema.sites).values({ customerId: customer.id, name: body.name, meshId }).returning();
+    return reply.code(201).send(row);
+  });
+
+  app.patch<{ Params: { id: string } }>('/sites/:id', async (req, reply) => {
+    const body = siteBody.pick({ name: true }).parse(req.body);
+    const [site] = await db.select().from(schema.sites).where(eq(schema.sites.id, req.params.id));
+    if (!site) return reply.code(404).send({ error: 'Standort nicht gefunden' });
+    const [customer] = await db.select().from(schema.customers).where(eq(schema.customers.id, site.customerId));
+    await mesh.renameGroup(site.meshId, `${customer!.name} / ${body.name}`).catch(() => {});
+    const [row] = await db.update(schema.sites).set({ name: body.name }).where(eq(schema.sites.id, site.id)).returning();
+    return row;
+  });
+
+  /** Zuordnung lösen – die MeshCentral-Gruppe und ihre Geräte bleiben erhalten (tauchen dann unter "Nicht zugeordnet" auf). */
+  app.delete<{ Params: { id: string } }>('/sites/:id', async (req) => {
+    await db.delete(schema.sites).where(eq(schema.sites.id, req.params.id));
+    return { ok: true };
+  });
+
+  /** Agent-Installation für einen Standort: Einladungslink + direkte Downloads. */
+  app.get<{ Params: { id: string } }>('/sites/:id/installer', async (req, reply) => {
+    const [site] = await db.select().from(schema.sites).where(eq(schema.sites.id, req.params.id));
+    if (!site) return reply.code(404).send({ error: 'Standort nicht gefunden' });
+    const inviteUrl = await mesh.createInviteLink(site.meshId, 0);
+    const base = env.MESH_PUBLIC_URL.replace(/\/$/, '');
+    const mid = encodeURIComponent(shortId(site.meshId));
+    return {
+      inviteUrl,
+      downloads: [
+        { os: 'Windows (64 Bit)', url: `${base}/meshagents?id=4&meshid=${mid}&installflags=0` },
+        { os: 'Windows (32 Bit)', url: `${base}/meshagents?id=3&meshid=${mid}&installflags=0` },
+        { os: 'Windows ARM64', url: `${base}/meshagents?id=43&meshid=${mid}&installflags=0` },
+      ],
+      linuxCommand: `wget -q "${base}/meshagents?script=1" -O ./meshinstall.sh --no-check-certificate && chmod 755 ./meshinstall.sh && sudo -E ./meshinstall.sh ${base} '${shortId(site.meshId)}'`,
+    };
+  });
+};

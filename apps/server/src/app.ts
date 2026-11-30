@@ -1,0 +1,80 @@
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import cookie from '@fastify/cookie';
+import jwt from '@fastify/jwt';
+import { env } from './env.js';
+import { MeshClient } from './mesh/client.js';
+import type { MonitoringEngine } from './monitoring/engine.js';
+import { monitoringRoutes } from './routes/monitoring.js';
+import { authRoutes } from './routes/auth.js';
+import { customerRoutes } from './routes/customers.js';
+import { deviceRoutes } from './routes/devices.js';
+import { eventRoutes } from './routes/events.js';
+
+export interface AuthUser {
+  sub: string;
+  email: string;
+  name: string;
+  role: 'admin' | 'technician';
+}
+
+declare module '@fastify/jwt' {
+  interface FastifyJWT {
+    payload: AuthUser;
+    user: AuthUser;
+  }
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    mesh: MeshClient;
+    monitoring: MonitoringEngine;
+    requireAuth: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  }
+}
+
+export const AUTH_COOKIE = 'rmm_token';
+
+export async function buildApp(mesh: MeshClient, monitoring: MonitoringEngine) {
+  const app = Fastify({
+    logger: { level: 'info', transport: undefined },
+  });
+
+  app.decorate('mesh', mesh);
+  app.decorate('monitoring', monitoring);
+  await app.register(cookie);
+  await app.register(jwt, {
+    secret: env.JWT_SECRET,
+    cookie: { cookieName: AUTH_COOKIE, signed: false },
+    sign: { expiresIn: '12h' },
+  });
+
+  app.decorate('requireAuth', async (req: FastifyRequest, reply: FastifyReply) => {
+    try {
+      await req.jwtVerify();
+    } catch {
+      return reply.code(401).send({ error: 'Nicht angemeldet' });
+    }
+  });
+
+  // Einheitliche Fehlerausgabe, u. a. für Zod-Validierungsfehler
+  app.setErrorHandler((err: any, _req, reply) => {
+    if (err?.name === 'ZodError') {
+      return reply.code(400).send({ error: 'Ungültige Eingabe', details: err.issues });
+    }
+    const status = err.statusCode ?? 500;
+    if (status >= 500) app.log.error(err);
+    return reply.code(status).send({ error: err.message ?? 'Interner Fehler' });
+  });
+
+  await app.register(authRoutes, { prefix: '/api/auth' });
+  await app.register(async (api) => {
+    api.addHook('onRequest', api.requireAuth);
+    api.get('/status', async () => ({ mesh: { connected: mesh.connected, url: env.MESH_PUBLIC_URL } }));
+    await api.register(customerRoutes);
+    await api.register(deviceRoutes);
+    await api.register(eventRoutes);
+    await api.register(monitoringRoutes);
+  }, { prefix: '/api' });
+
+  return app;
+}

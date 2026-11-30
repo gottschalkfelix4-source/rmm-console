@@ -1,0 +1,49 @@
+name: rmm
+
+services:
+  meshcentral:
+    image: ghcr.io/ylianst/meshcentral:latest
+    restart: unless-stopped
+    environment:
+      DYNAMIC_CONFIG: "false"
+    ports:
+      # Innen und außen derselbe Port, weil MeshCentral ihn in Agent- und Einladungs-URLs einträgt
+      - "${MESH_PORT:-9443}:${MESH_PORT:-9443}"
+    volumes:
+      # config.json wird von scripts/setup.mjs erzeugt (enthält Schlüssel, nicht committen)
+      - ./docker/meshcentral/config.json:/opt/meshcentral/meshcentral-data/config.json:ro
+      - mesh-data:/opt/meshcentral/meshcentral-data
+      - mesh-files:/opt/meshcentral/meshcentral-files
+      - mesh-backups:/opt/meshcentral/meshcentral-backups
+
+  # Test-Gerät: Linux-MeshAgent im Container (nur mit `npm run demo-agent`, Profil "demo").
+  # Binary und meshagent.msh legt scripts/demo-agent.mjs in docker/demo-agent/ ab.
+  demo-agent:
+    image: ubuntu:24.04
+    profiles: [demo]
+    hostname: demo-linux-01
+    # Feste MAC, sonst erzeugt der Agent bei jedem Neustart eine neue Geräte-ID
+    mac_address: "02:42:ac:11:00:99"
+    restart: unless-stopped
+    working_dir: /agent
+    volumes:
+      - ./docker/demo-agent:/agent
+    command: ["./meshagent", "run"]
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rmm
+      POSTGRES_PASSWORD: rmm
+      POSTGRES_DB: rmm
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+
+volumes:
+  mesh-data:
+  mesh-files:
+  mesh-backups:
+  pg-data:
